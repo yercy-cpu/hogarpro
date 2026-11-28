@@ -1,4 +1,14 @@
+import { registerMarketplace, requestExtras } from './marketplace.js';
 import express from 'express';
+import {emailVerification} from './email-verification.js';
+import {registerPasswordRecovery} from './password-recovery.js';
+import { pointSchema, registerTracking } from './tracking.js';
+import { registerAdmin } from './admin.js';
+import { registerCatalogManagement } from './admin-catalog.js';
+import { registerCredentials } from './credentials.js';
+import { registerIncidents } from './incidents.js';
+import { profileExtrasSchema, registerProfileExtras, saveProfileExtras } from './account-profile.js';
+import { registerNotifications } from './notifications.js';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
@@ -7,53 +17,141 @@ import { randomBytes, createHash } from 'node:crypto';
 import { z, ZodError } from 'zod';
 
 const text = (min,max) => z.string().trim().min(min).max(max);
-const phone = text(9,20).regex(/^\+?[\d\s()-]{9,20}$/, 'Ingresa un teléfono válido.').refine(v=>(v.match(/\d/g)||[]).length>=9,'Ingresa al menos nueve dígitos.');
-const profileSchema = z.object({name:text(3,100),phone,district:text(3,100),bio:text(10,1500).optional(),experience_years:z.number().int().min(0).max(60).optional()});
+const phone = z.string().regex(/^[0-9]{9}$/, 'Ingresa exactamente nueve dígitos.');
+const profileSchema = profileExtrasSchema.extend({name:text(3,100),phone,district:text(3,100),bio:text(10,1500).optional(),experience_years:z.number().int().min(0).max(60).optional()});
 const registerSchema = z.object({name:text(3,100),email:z.string().trim().toLowerCase().email().max(190),phone,password:z.string().min(8).max(72),role:z.enum(['client','professional']),district:text(3,100),category_id:z.number().int().positive().optional(),experience_years:z.number().int().min(0).max(60).optional(),bio:text(10,1500).optional()}).superRefine((d,c)=>{if(d.role==='professional'&&(!d.category_id||d.experience_years===undefined||!d.bio))c.addIssue({code:'custom',path:['category_id'],message:'Completa tu especialidad, experiencia y descripción.'});});
-const requestSchema = z.object({category_id:z.number().int().positive(),professional_id:z.number().int().positive(),description:text(10,1500),address:text(5,200),district:text(3,100),reference:z.string().trim().max(250).default(''),preferred_when:z.enum(['soon','scheduled']),preferred_date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),preferred_time:z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),attachments:z.array(z.object({name:text(1,100),data:z.string().max(2800000)})).max(3).default([])}).superRefine((d,c)=>{if(d.preferred_when==='scheduled'&&(!d.preferred_date||!d.preferred_time))c.addIssue({code:'custom',path:['preferred_date'],message:'Selecciona fecha y hora.'});});
-class ApiError extends Error { constructor(status,message){super(message);this.status=status;} }
+const requestSchema = z.object({submission_key:z.uuid().optional(),destination:pointSchema.optional().nullable(),category_id:z.number().int().positive(),professional_id:z.number().int().positive(),description:text(10,1500),address:text(5,200),district:text(3,100),reference:z.string().trim().max(250).default(''),preferred_when:z.enum(['soon','scheduled']),preferred_date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),preferred_time:z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),attachments:z.array(z.object({name:text(1,100),data:z.string().max(2800000)})).max(3).default([])}).superRefine((d,c)=>{if(d.preferred_when==='scheduled'&&(!d.preferred_date||!d.preferred_time))c.addIssue({code:'custom',path:['preferred_date'],message:'Selecciona fecha y hora.'});});
+class ApiError extends Error {
+ constructor(status,message,field){super(message);this.status=status;if(field)this.fields={[field]:message};}
+}
 const digest = token => createHash('sha256').update(token).digest('hex');
 const publicUser = row => ({id:row.id,name:row.name,email:row.email,phone:row.phone,role:row.role,district:row.district});
 const cookie='hogarpro_session';
-const loginSchema=z.object({email:z.string().trim().toLowerCase().email().max(190),password:z.string().min(1).max(72)});
+const loginSchema=z.object({email:z.string().trim().toLowerCase().email().max(190),password:z.string().min(1).max(72),access:z.literal('admin').optional()});
 function id(value){if(!/^\d{1,10}$/.test(String(value))||Number(value)<1)throw new ApiError(400,'Identificador no válido.');return Number(value);}
-const requestSelect=`SELECT r.*,c.name category_name,u.name client_name,u.phone client_phone,p.name professional_name,p.phone professional_phone FROM requests r JOIN categories c ON c.id=r.category_id JOIN users u ON u.id=r.client_id JOIN users p ON p.id=r.professional_id`;
+const contactStatuses="'accepted','contracted','en_route','arrived','in_progress','awaiting_confirmation'";
+const requestSelect=`SELECT r.*,c.name category_name,u.name client_name,p.name professional_name,
+ CASE WHEN r.status IN (${contactStatuses}) THEN u.phone ELSE '' END client_phone,
+ CASE WHEN r.status IN (${contactStatuses}) THEN p.phone ELSE '' END professional_phone,
+ EXISTS(SELECT 1 FROM reviews v WHERE v.request_id=r.id) has_review
+ FROM requests r JOIN categories c ON c.id=r.category_id JOIN users u ON u.id=r.client_id JOIN users p ON p.id=r.professional_id`;
 
-export function createApp(pool,{origins=(process.env.FRONTEND_ORIGINS||'http://localhost:4321,http://127.0.0.1:4321').split(','),production=process.env.NODE_ENV==='production'}={}) {
- const app=express();app.disable('x-powered-by');app.use(helmet());app.use(express.json({limit:'9mb'}));app.use(cookieParser());
- const cookieOptions={httpOnly:true,sameSite:'lax',secure:production,path:'/api',maxAge:7*24*60*60*1000};
+export function createApp(pool,{origins=(process.env.FRONTEND_ORIGINS||'http://localhost:4321,http://127.0.0.1:4321').split(','),production=process.env.NODE_ENV==='production',verification={},passwordRecovery={}}={}) {
+ const app=express();app.disable('x-powered-by');
+ if(process.env.TRUST_PROXY)app.set('trust proxy',process.env.TRUST_PROXY);
+ app.use(helmet());app.use(express.json({limit:'9mb'}));app.use(cookieParser());
+ const sessionCookie={httpOnly:true,sameSite:'lax',secure:production};
+ const cookieOptions={...sessionCookie,path:'/',maxAge:7*24*60*60*1000};
  app.use('/api',(req,res,next)=>{res.set('Cache-Control','no-store');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin&&!origins.includes(req.headers.origin))return res.status(403).json({error:'Origen de solicitud no permitido.'});next();});
- app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:80,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Demasiados intentos. Espera unos minutos antes de volver a intentar.'}}));
- app.use('/api',async(req,res,next)=>{const token=req.cookies[cookie];req.user=null;if(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)){const [[u]]=await pool.execute('SELECT u.id,u.name,u.email,u.phone,u.role,u.district FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP()',[digest(token)]);req.user=u||null;}next();});
+ app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:80,skip:req=>['GET','HEAD','OPTIONS'].includes(req.method),standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Demasiados intentos. Espera unos minutos antes de volver a intentar.'}}));
+ app.use('/api',async(req,res,next)=>{const token=req.cookies[cookie];req.user=null;if(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)){const [[u]]=await pool.execute('SELECT u.id,u.name,u.email,u.phone,u.role,u.district FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP() AND u.email_verified=1',[digest(token)]);req.user=u||null;}next();});
  const auth=(role)=>(req,res,next)=>{if(!req.user)return next(new ApiError(401,'Inicia sesión para continuar.'));if(role&&req.user.role!==role)return next(new ApiError(403,'Tu cuenta no tiene acceso a esta acción.'));next();};
- async function session(res,userId){const token=randomBytes(32).toString('hex');await pool.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY))',[digest(token),userId]);res.cookie(cookie,token,cookieOptions);}
+ function writeSessionCookie(res,token){res.clearCookie(cookie,{...sessionCookie,path:'/api'});res.cookie(cookie,token,cookieOptions);}
+ async function session(res,userId){const token=randomBytes(32).toString('hex');await pool.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY))',[digest(token),userId]);writeSessionCookie(res,token);}
+ async function clearSession(req,res){if(typeof req.cookies[cookie]==='string')await pool.execute('DELETE FROM sessions WHERE token_hash=?',[digest(req.cookies[cookie])]);res.clearCookie(cookie,{...sessionCookie,path:'/api'});res.clearCookie(cookie,{...sessionCookie,path:'/'});}
+ const email=emailVerification(pool,{production,ApiError,session,publicUser,...verification});
+ email.register(app);
+ registerPasswordRecovery(app,pool,ApiError,passwordRecovery);
  app.get('/api/health',async(req,res)=>{await pool.query('SELECT 1');res.json({status:'ok',database:'connected'});});
- app.get('/api/auth/me',async(req,res)=>{let user=req.user?publicUser(req.user):null;if(user?.role==='professional'){const [[p]]=await pool.execute('SELECT bio,experience_years,available,rating,review_count FROM professional_profiles WHERE user_id=?',[user.id]);user={...user,...p,available:Boolean(p?.available)};}res.json({user});});
- app.post('/api/auth/register',async(req,res)=>{
-  const d=registerSchema.parse(req.body);const hash=await bcrypt.hash(d.password,12);const cn=await pool.getConnection();let uid;
-  try{await cn.beginTransaction();if(d.role==='professional'){const [[c]]=await cn.execute('SELECT id FROM categories WHERE id=?',[d.category_id]);if(!c)throw new ApiError(422,'Selecciona una categoría válida.');}const [r]=await cn.execute('INSERT INTO users(name,email,phone,password_hash,role,district) VALUES(?,?,?,?,?,?)',[d.name,d.email,d.phone,hash,d.role,d.district]);uid=r.insertId;if(d.role==='professional'){await cn.execute('INSERT INTO professional_profiles(user_id,bio,experience_years) VALUES(?,?,?)',[uid,d.bio,d.experience_years]);await cn.execute('INSERT INTO professional_categories(professional_id,category_id) VALUES(?,?)',[uid,d.category_id]);}await cn.commit();}catch(e){await cn.rollback();if(e.code==='ER_DUP_ENTRY')throw new ApiError(409,'Este correo ya tiene una cuenta. Puedes iniciar sesión.');throw e;}finally{cn.release();}
-  await session(res,uid);res.status(201).json({user:{id:uid,name:d.name,email:d.email,phone:d.phone,role:d.role,district:d.district}});
+ app.get('/api/auth/me',async(req,res)=>{res.set('Cache-Control','private, no-store');let user=req.user?publicUser(req.user):null;if(user?.role==='professional'){const [[p]]=await pool.execute('SELECT bio,experience_years,available,rating,review_count FROM professional_profiles WHERE user_id=?',[user.id]);const [[scores]]=await pool.execute('SELECT COALESCE(ROUND(AVG(v.rating),1),0) rating,COUNT(*) review_count FROM reviews v JOIN requests r ON r.id=v.request_id WHERE r.professional_id=?',[user.id]);user={...user,...p,...scores,available:Boolean(p?.available)};}
+  if(user&&req.query.migrateHomeCookie==='1'){
+   writeSessionCookie(res,req.cookies[cookie]);
+   return res.json({user,homeCookieMigrated:true});
+  }
+  res.json({user});
  });
- app.post('/api/auth/login',async(req,res)=>{const d=loginSchema.parse(req.body);const [[u]]=await pool.execute('SELECT * FROM users WHERE email=?',[d.email]);const hash=u?.password_hash||'$2b$12$Vktc6YX3.tu8iQ0CP7ZkC.XkbuvMd8LMTzmVvONNpp7h8n8WbjICi';if(!await bcrypt.compare(d.password,hash)||!u)throw new ApiError(401,'El correo o la contraseña no son correctos.');if(req.cookies[cookie])await pool.execute('DELETE FROM sessions WHERE token_hash=?',[digest(req.cookies[cookie])]);await session(res,u.id);res.json({user:publicUser(u)});});
- app.post('/api/auth/logout',async(req,res)=>{if(typeof req.cookies[cookie]==='string')await pool.execute('DELETE FROM sessions WHERE token_hash=?',[digest(req.cookies[cookie])]);res.clearCookie(cookie,{path:'/api',httpOnly:true,sameSite:'lax',secure:production});res.status(204).end();});
- app.get('/api/categories',async(req,res)=>{const [categories]=await pool.query('SELECT id,name,slug,description FROM categories ORDER BY id');res.json({categories});});
- async function professionals(where,args){const [rows]=await pool.execute(`SELECT u.id,u.name,u.district,p.bio,p.experience_years,p.available,p.rating,p.review_count FROM users u JOIN professional_profiles p ON p.user_id=u.id WHERE ${where} ORDER BY u.id LIMIT 60`,args);if(!rows.length)return [];const [categories]=await pool.query('SELECT pc.professional_id,c.id,c.name,c.slug FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id IN (?)',[rows.map(x=>x.id)]);return rows.map(r=>({...r,available:Boolean(r.available),rating:Number(r.rating),categories:categories.filter(c=>c.professional_id===r.id).map(({professional_id,...c})=>c)}));}
- app.get('/api/professionals',async(req,res)=>{const q=z.string().max(100).parse(req.query.q||'').trim();const args=[];let where='u.role="professional"';if(req.query.category){where+=' AND EXISTS (SELECT 1 FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id=u.id AND c.slug=?)';args.push(z.string().max(80).parse(req.query.category));}if(q){where+=' AND (u.name LIKE ? OR p.bio LIKE ? OR EXISTS (SELECT 1 FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id=u.id AND c.name LIKE ?))';args.push(...Array(3).fill(`%${q}%`));}res.json({professionals:await professionals(where,args)});});
- app.get('/api/professionals/:id',async(req,res)=>{const [professional]=await professionals('u.id=?',[id(req.params.id)]);if(!professional)throw new ApiError(404,'No encontramos este profesional.');res.json({professional});});
- app.put('/api/me',auth(),async(req,res)=>{const d=profileSchema.parse(req.body);const cn=await pool.getConnection();try{await cn.beginTransaction();await cn.execute('UPDATE users SET name=?,phone=?,district=? WHERE id=?',[d.name,d.phone,d.district,req.user.id]);if(req.user.role==='professional'&&d.bio!==undefined&&d.experience_years!==undefined)await cn.execute('UPDATE professional_profiles SET bio=?,experience_years=? WHERE user_id=?',[d.bio,d.experience_years,req.user.id]);await cn.commit();}catch(e){await cn.rollback();throw e;}finally{cn.release();}res.json({message:'Tu perfil se actualizó correctamente.'});});
+ app.post('/api/auth/register',async(req,res)=>{
+  const d=registerSchema.parse(req.body);
+  email.ensureConfigured();
+  async function resume(){
+   const [[existing]]=await pool.execute('SELECT id,email,email_verified,password_hash FROM users WHERE email=?',[d.email]);
+   if(!existing)return false;
+   if(existing.email_verified||!await bcrypt.compare(d.password,existing.password_hash)){
+    throw new ApiError(409,'Este correo ya tiene una cuenta. Puedes iniciar sesión.');
+   }
+   await clearSession(req,res);email.open(res,existing.id);
+   res.status(202).json({pending:true,...await email.issue(existing)});
+   return true;
+  }
+  if(await resume())return;
+  const hash=await bcrypt.hash(d.password,12);const cn=await pool.getConnection();let uid;
+  try{await cn.beginTransaction();if(d.role==='professional'){const [[c]]=await cn.execute('SELECT id FROM categories WHERE id=? AND enabled=1 FOR UPDATE',[d.category_id]);if(!c)throw new ApiError(422,'Selecciona una categoría válida.');}const [r]=await cn.execute('INSERT INTO users(name,email,phone,password_hash,role,district,email_verified) VALUES(?,?,?,?,?,?,0)',[d.name,d.email,d.phone,hash,d.role,d.district]);uid=r.insertId;if(d.role==='professional'){await cn.execute('INSERT INTO professional_profiles(user_id,bio,experience_years) VALUES(?,?,?)',[uid,d.bio,d.experience_years]);await cn.execute('INSERT INTO professional_categories(professional_id,category_id) VALUES(?,?)',[uid,d.category_id]);}await cn.commit();}catch(e){await cn.rollback();if(e.code!=='ER_DUP_ENTRY')throw e;uid=undefined;}finally{cn.release();}
+  if(!uid){
+   if(await resume())return;
+   throw new ApiError(409,'No se pudo completar el registro. Vuelve a intentarlo.');
+  }
+  await clearSession(req,res);email.open(res,uid);
+  res.status(201).json({pending:true,...await email.issue({id:uid,email:d.email})});
+ });
+ app.post('/api/auth/login',async(req,res)=>{const d=loginSchema.parse(req.body);const [[u]]=await pool.execute('SELECT * FROM users WHERE email=?',[d.email]);const hash=u?.password_hash||'$2b$12$Vktc6YX3.tu8iQ0CP7ZkC.XkbuvMd8LMTzmVvONNpp7h8n8WbjICi';if(!await bcrypt.compare(d.password,hash)||!u)throw new ApiError(401,'El correo o la contraseña no son correctos.');if(d.access==='admin'&&u.role!=='admin')throw new ApiError(403,'Esta sección requiere una cuenta administradora.');if(!u.email_verified){email.ensureConfigured();await clearSession(req,res);email.open(res,u.id);return res.status(202).json({pending:true,delivery:'idle',retryAfter:0});}if(req.cookies[cookie])await pool.execute('DELETE FROM sessions WHERE token_hash=?',[digest(req.cookies[cookie])]);await session(res,u.id);email.close(res);res.json({user:publicUser(u)});});
+ app.post('/api/auth/logout',async(req,res)=>{await clearSession(req,res);email.close(res);res.status(204).end();});
+ app.get('/api/categories',async(req,res)=>{const [categories]=await pool.query('SELECT id,name,slug,description FROM categories WHERE enabled=1 ORDER BY id');res.json({categories});});
+ async function professionals(where,args,sort='name'){const [rows]=await pool.execute(`SELECT u.id,u.name,u.district,p.bio,p.experience_years,p.available,EXISTS(SELECT 1 FROM user_profile_extras e WHERE e.user_id=u.id AND e.photo_mime IS NOT NULL) has_photo,EXISTS(SELECT 1 FROM professional_credentials d WHERE d.professional_id=u.id AND d.status='approved') verified,COALESCE(v.rating,0) rating,COALESCE(v.review_count,0) review_count FROM users u JOIN professional_profiles p ON p.user_id=u.id LEFT JOIN (SELECT r.professional_id,ROUND(AVG(v.rating),1) rating,COUNT(*) review_count FROM reviews v JOIN requests r ON r.id=v.request_id GROUP BY r.professional_id) v ON v.professional_id=u.id WHERE u.email_verified=1 AND (${where}) ORDER BY ${{name:"u.name,u.id",rating:"COALESCE(v.rating,0) DESC,COALESCE(v.review_count,0) DESC,u.id",experience:"p.experience_years DESC,u.id"}[sort]||"u.name,u.id"} LIMIT 100`,args);if(!rows.length)return [];const [categories]=await pool.query('SELECT pc.professional_id,c.id,c.name,c.slug FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE c.enabled=1 AND pc.professional_id IN (?)',[rows.map(x=>x.id)]);return rows.map(r=>({...r,available:Boolean(r.available),has_photo:Boolean(r.has_photo),verified:Boolean(r.verified),rating:Number(r.rating),categories:categories.filter(c=>c.professional_id===r.id).map(({professional_id,...c})=>c)}));}
+ app.get('/api/professionals',async(req,res)=>{const q=z.string().max(100).parse(req.query.q||'').trim();const args=[];let where='u.role="professional" AND EXISTS (SELECT 1 FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id=u.id AND c.enabled=1)';if(req.query.category){where+=' AND EXISTS (SELECT 1 FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id=u.id AND c.enabled=1 AND c.slug=?)';args.push(z.string().max(80).parse(req.query.category));}if(q){where+=' AND (u.name LIKE ? OR p.bio LIKE ? OR EXISTS (SELECT 1 FROM professional_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.professional_id=u.id AND c.enabled=1 AND c.name LIKE ?))';args.push(...Array(3).fill(`%${q}%`));}if(req.query.district){where+=' AND u.district LIKE ?';args.push('%'+z.string().trim().max(100).parse(req.query.district)+'%');}if(req.query.available==='true')where+=' AND p.available=1';if(req.query.verified==='true')where+=' AND EXISTS(SELECT 1 FROM professional_credentials d WHERE d.professional_id=u.id AND d.status="approved")';if(req.query.min_rating){where+=' AND COALESCE(v.rating,0)>=?';args.push(z.coerce.number().min(0).max(5).parse(req.query.min_rating));}const sort=z.enum(['name','rating','experience']).default('name').parse(req.query.sort);res.json({professionals:await professionals(where,args,sort)});});
+ app.get('/api/professionals/:id',async(req,res)=>{const [professional]=await professionals('u.id=? AND u.role="professional"',[id(req.params.id)]);if(!professional)throw new ApiError(404,'No encontramos este profesional.');const [creds]=await pool.execute("SELECT DISTINCT kind FROM professional_credentials WHERE professional_id=? AND status='approved'",[professional.id]);res.json({professional:{...professional,verified_kinds:creds.map(c=>c.kind)}});});
+ registerProfileExtras(app,pool,auth,ApiError,id);
+ app.put('/api/me',auth(),async(req,res)=>{const d=profileSchema.parse(req.body);const cn=await pool.getConnection();try{await cn.beginTransaction();await cn.execute('UPDATE users SET name=?,phone=?,district=? WHERE id=?',[d.name,d.phone,d.district,req.user.id]);if(req.user.role==='professional'&&d.bio!==undefined&&d.experience_years!==undefined)await cn.execute('UPDATE professional_profiles SET bio=?,experience_years=? WHERE user_id=?',[d.bio,d.experience_years,req.user.id]);await saveProfileExtras(cn,req.user,d,ApiError);await cn.commit();}catch(e){await cn.rollback();throw e;}finally{cn.release();}res.json({message:'Tu perfil se actualizó correctamente.'});});
  app.patch('/api/me/availability',auth('professional'),async(req,res)=>{const d=z.object({available:z.boolean()}).parse(req.body);await pool.execute('UPDATE professional_profiles SET available=? WHERE user_id=?',[d.available,req.user.id]);res.json(d);});
  app.get('/api/requests',auth(),async(req,res)=>{const field=req.user.role==='client'?'client_id':'professional_id';const [requests]=await pool.execute(`${requestSelect} WHERE r.${field}=? ORDER BY r.created_at DESC,r.id DESC`,[req.user.id]);res.json({requests});});
  async function owned(req){const [[r]]=await pool.execute(`${requestSelect} WHERE r.id=?`,[id(req.params.id)]);if(!r||(r.client_id!==req.user.id&&r.professional_id!==req.user.id))throw new ApiError(404,'No encontramos esta solicitud en tu cuenta.');return r;}
- app.get('/api/requests/:id',auth(),async(req,res)=>{const r=await owned(req);const [events]=await pool.execute('SELECT e.id,e.status,e.note,e.created_at,u.name actor_name FROM request_events e JOIN users u ON u.id=e.actor_id WHERE e.request_id=? ORDER BY e.id',[r.id]);const [attachments]=await pool.execute('SELECT id,filename,mime_type FROM request_attachments WHERE request_id=?',[r.id]);res.json({request:{...r,events,attachments}});});
+ app.get('/api/requests/:id',auth(),async(req,res)=>{const r=await owned(req);const [events]=await pool.execute('SELECT e.id,e.status,e.note,e.created_at,u.name actor_name FROM request_events e JOIN users u ON u.id=e.actor_id WHERE e.request_id=? ORDER BY e.id',[r.id]);const [attachments]=await pool.execute('SELECT id,filename,mime_type FROM request_attachments WHERE request_id=?',[r.id]);res.json({request:{...await requestExtras(pool,r),events,attachments}});});
  app.get('/api/requests/:id/attachments/:attachmentId',auth(),async(req,res)=>{const r=await owned(req);const [[a]]=await pool.execute('SELECT mime_type,data FROM request_attachments WHERE request_id=? AND id=?',[r.id,id(req.params.attachmentId)]);if(!a)throw new ApiError(404,'Archivo no encontrado.');res.type(a.mime_type).send(a.data);});
  app.post('/api/requests',auth('client'),async(req,res)=>{
-  const d=requestSchema.parse(req.body);const [[p]]=await pool.execute('SELECT pp.user_id,pp.available FROM professional_profiles pp JOIN professional_categories pc ON pc.professional_id=pp.user_id WHERE pp.user_id=? AND pc.category_id=?',[d.professional_id,d.category_id]);if(!p)throw new ApiError(422,'El profesional no atiende la categoría seleccionada.');if(!p.available)throw new ApiError(409,'El profesional pausó sus solicitudes. Elige otra opción.');
-  if(d.preferred_when==='scheduled'){const day=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Lima'});const date=new Date(`${d.preferred_date}T${d.preferred_time}:00-05:00`);const calendar=new Date(`${d.preferred_date}T12:00:00Z`);if(!Number.isFinite(date.getTime())||!Number.isFinite(calendar.getTime())||calendar.toISOString().slice(0,10)!==d.preferred_date||d.preferred_date<day||date.getTime()<Date.now())throw new ApiError(422,'Elige una fecha y hora futuras válidas.');}
-  const files=d.attachments.map(a=>{const match=a.data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);if(!match)throw new ApiError(422,'Adjunta imágenes JPG, PNG o WebP.');const data=Buffer.from(match[2],'base64');const valid=match[1]==='image/png'?data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):match[1]==='image/jpeg'?data[0]===255&&data[1]===216&&data[2]===255:data.subarray(0,4).toString()==='RIFF'&&data.subarray(8,12).toString()==='WEBP';if(!valid||!data.length||data.length>2*1024*1024)throw new ApiError(422,'Cada imagen debe ser válida y pesar como máximo 2 MB.');return {name:a.name,mime:match[1],data};});
-  const cn=await pool.getConnection();let rid;try{await cn.beginTransaction();const [r]=await cn.execute('INSERT INTO requests(client_id,professional_id,category_id,description,address,district,reference,preferred_when,preferred_date,preferred_time) VALUES(?,?,?,?,?,?,?,?,?,?)',[req.user.id,d.professional_id,d.category_id,d.description,d.address,d.district,d.reference,d.preferred_when,d.preferred_when==='scheduled'?d.preferred_date:null,d.preferred_when==='scheduled'?d.preferred_time:null]);rid=r.insertId;await cn.execute('INSERT INTO request_events(request_id,actor_id,status,note) VALUES(?,?,?,?)',[rid,req.user.id,'pending','Solicitud enviada al profesional.']);for(const a of files)await cn.execute('INSERT INTO request_attachments(request_id,filename,mime_type,data) VALUES(?,?,?,?)',[rid,a.name,a.mime,a.data]);await cn.commit();}catch(e){await cn.rollback();throw e;}finally{cn.release();}res.status(201).json({id:rid,message:'Tu solicitud fue enviada.'});
+  const {submission_key:key,...d}=requestSchema.parse(req.body);
+  const fingerprint=key?digest(JSON.stringify(d)):null;
+  const cn=await pool.getConnection();
+  let requestId;
+  try{
+   await cn.beginTransaction();
+   if(key){
+    await cn.execute(`INSERT INTO request_submissions(client_id,submission_key,payload_hash) VALUES(?,?,?)
+     ON DUPLICATE KEY UPDATE submission_key=submission_key`,[req.user.id,key,fingerprint]);
+    const [[submission]]=await cn.execute('SELECT payload_hash,request_id FROM request_submissions WHERE client_id=? AND submission_key=? FOR UPDATE',[req.user.id,key]);
+    if(submission.payload_hash!==fingerprint)throw new ApiError(409,'Este envío ya se usó con otros datos. Vuelve a abrir el formulario.');
+    if(submission.request_id){
+     await cn.commit();
+     return res.status(200).json({id:submission.request_id,message:'Tu solicitud fue enviada.'});
+    }
+   }
+   const [[professional]]=await cn.execute(`SELECT pp.user_id,pp.available FROM professional_profiles pp
+    JOIN users u ON u.id=pp.user_id AND u.email_verified=1 JOIN professional_categories pc ON pc.professional_id=pp.user_id
+    WHERE pp.user_id=? AND pc.category_id=?`,[d.professional_id,d.category_id]);
+   if(!professional)throw new ApiError(422,'El profesional no atiende la categoría seleccionada.','professional_id');
+   if(!professional.available)throw new ApiError(409,'El profesional pausó sus solicitudes. Elige otra opción.','professional_id');
+   if(d.preferred_when==='scheduled'){const day=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Lima'});const date=new Date(`${d.preferred_date}T${d.preferred_time}:00-05:00`);const calendar=new Date(`${d.preferred_date}T12:00:00Z`);if(!Number.isFinite(date.getTime())||!Number.isFinite(calendar.getTime())||calendar.toISOString().slice(0,10)!==d.preferred_date||d.preferred_date<day||date.getTime()<Date.now())throw new ApiError(422,'Elige una fecha y hora futuras válidas.','preferred_date');}
+   const files=d.attachments.map(attachment=>{
+    const match=attachment.data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if(!match)throw new ApiError(422,'Adjunta imágenes JPG, PNG o WebP.','attachments');
+    const data=Buffer.from(match[2],'base64');
+    const valid=match[1]==='image/png'?data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+     match[1]==='image/jpeg'?data[0]===255&&data[1]===216&&data[2]===255:
+     data.subarray(0,4).toString()==='RIFF'&&data.subarray(8,12).toString()==='WEBP';
+    if(!valid||!data.length||data.length>2*1024*1024)throw new ApiError(422,'Cada imagen debe ser válida y pesar como máximo 2 MB.','attachments');
+    return {name:attachment.name,mime:match[1],data};
+   });
+   const [[category]]=await cn.execute('SELECT id FROM categories WHERE id=? AND enabled=1 FOR UPDATE',[d.category_id]);
+   if(!category)throw new ApiError(409,'Esta categoría ya no recibe nuevas solicitudes.','category_id');
+   const [inserted]=await cn.execute(`INSERT INTO requests(client_id,professional_id,category_id,description,address,district,reference,preferred_when,preferred_date,preferred_time)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`,[req.user.id,d.professional_id,d.category_id,d.description,d.address,d.district,d.reference,d.preferred_when,
+     d.preferred_when==='scheduled'?d.preferred_date:null,d.preferred_when==='scheduled'?d.preferred_time:null]);
+   requestId=inserted.insertId;
+   if(d.destination)await cn.execute('INSERT INTO request_tracking(request_id,destination_lat,destination_lng) VALUES(?,?,?)',[requestId,d.destination.lat,d.destination.lng]);
+   await cn.execute('INSERT INTO request_events(request_id,actor_id,status,note) VALUES(?,?,?,?)',[requestId,req.user.id,'pending','Solicitud enviada al profesional.']);
+   for(const file of files)await cn.execute('INSERT INTO request_attachments(request_id,filename,mime_type,data) VALUES(?,?,?,?)',[requestId,file.name,file.mime,file.data]);
+   if(key)await cn.execute('UPDATE request_submissions SET request_id=? WHERE client_id=? AND submission_key=?',[requestId,req.user.id,key]);
+   await cn.commit();
+  }catch(error){await cn.rollback();throw error;}
+  finally{cn.release();}
+  res.status(201).json({id:requestId,message:'Tu solicitud fue enviada.'});
  });
- app.patch('/api/requests/:id/status',auth(),async(req,res)=>{const r=await owned(req);const d=z.object({status:z.enum(['accepted','rejected','cancelled','completed']),note:z.string().trim().max(300).default('')}).parse(req.body);const allowed=req.user.role==='client'?{pending:['cancelled'],accepted:['cancelled']}:{pending:['accepted','rejected'],accepted:['completed']};if(!allowed[r.status]?.includes(d.status))throw new ApiError(409,'Esta acción ya no está disponible para el estado actual. Actualiza la solicitud.');if(d.status==='rejected'&&d.note.length<5)throw new ApiError(422,'Indica brevemente el motivo del rechazo.');const cn=await pool.getConnection();try{await cn.beginTransaction();const [update]=await cn.execute('UPDATE requests SET status=? WHERE id=? AND status=?',[d.status,r.id,r.status]);if(!update.affectedRows)throw new ApiError(409,'La solicitud cambió. Actualiza la página.');await cn.execute('INSERT INTO request_events(request_id,actor_id,status,note) VALUES(?,?,?,?)',[r.id,req.user.id,d.status,d.note]);await cn.commit();}catch(e){await cn.rollback();throw e;}finally{cn.release();}res.json({message:'El estado de la solicitud se actualizó.'});});
+ registerMarketplace(app,pool,{auth,owned,ApiError});
+ registerAdmin(app,pool,auth);
+ registerTracking(app,pool,{auth,owned,ApiError});
+ registerIncidents(app,pool,{auth,owned,ApiError});
+ registerCredentials(app,pool,{auth,ApiError});
+ registerCatalogManagement(app,pool,{auth,ApiError});
+ registerNotifications(app,pool,{auth,ApiError});
  app.use('/api',(req,res)=>res.status(404).json({error:'Ruta no encontrada.'}));
- app.use((err,req,res,next)=>{if(err instanceof ZodError){const fields={};for(const issue of err.issues)fields[issue.path.join('.')]=issue.message;return res.status(422).json({error:'Revisa los campos y vuelve a intentarlo.',fields});}if(err.status&&err.status<500)return res.status(err.status).json({error:err.type==='entity.too.large'?'Los archivos superan el tamaño permitido.':err.type==='entity.parse.failed'?'El formato de la solicitud no es válido.':err.message});console.error('Error de API:',err.code||err.name);res.status(503).json({error:'No pudimos completar la operación. Comprueba que MySQL de XAMPP esté encendido y vuelve a intentar.'});});
+ app.use((err,req,res,next)=>{if(err instanceof ZodError){const fields={};for(const issue of err.issues)fields[issue.path.join('.')]=issue.message;return res.status(422).json({error:'Revisa los campos y vuelve a intentarlo.',fields});}if(err instanceof ApiError&&err.status===503)return res.status(503).json({error:err.message});if(err.status&&err.status<500)return res.status(err.status).json({error:err.type==='entity.too.large'?'Los archivos superan el tamaño permitido.':err.type==='entity.parse.failed'?'El formato de la solicitud no es válido.':err.message,fields:err.fields});console.error('Error de API:',err.code||err.name);res.status(503).json({error:'No pudimos completar la operación. Inténtalo de nuevo en unos momentos.'});});
  return app;
 }

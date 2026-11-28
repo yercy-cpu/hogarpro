@@ -1,19 +1,47 @@
+import {migrateEmailVerification} from './migrate-email-verification.js';
+import {migratePasswordRecovery} from './migrate-password-recovery.js';
+import { migrateCatalog } from './migrate-catalog.js';
+import { migrateCredentials } from './migrate-credentials.js';
+import { migrateIncidents } from './migrate-incidents.js';
+import { migrateTracking } from './migrate-tracking.js';
+import { migrateAdmin } from './migrate-admin.js';
+import { migrateMarketplace } from './migrate-marketplace.js';
+import { migrateProfile } from './migrate-profile.js';
+import { migrateRequestSubmissions } from './migrate-request-submissions.js';
+import { migrateNotificationReads } from './migrate-notification-reads.js';
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import { readFile } from 'node:fs/promises';
 import { dbOptions } from '../src/db.js';
 import { pathToFileURL } from 'node:url';
 
-export async function initialize(database = process.env.DB_NAME || 'hogarpro') {
+export async function initialize(database = process.env.DB_NAME || 'hogarpro', { seedDemo = process.env.NODE_ENV !== 'production', createDatabase = true } = {}) {
  if (!/^[a-zA-Z0-9_]+$/.test(database)) throw new Error('Nombre de base de datos no válido.');
  const options = dbOptions(database);
- const conn = await mysql.createConnection({ ...options, database: undefined, multipleStatements: true });
+ const conn = await mysql.createConnection({ ...options, database: createDatabase ? undefined : database, multipleStatements: true });
  try {
-  await conn.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-  await conn.changeUser({ database });
+  if(createDatabase){
+   await conn.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+   await conn.changeUser({ database });
+  }
   await conn.query(await readFile(new URL('../../database/01-schema.sql', import.meta.url), 'utf8'));
+  await migrateMarketplace(conn);
+  await migrateAdmin(conn);
+  await migrateTracking(conn);
+  await migrateIncidents(conn);
+  await migrateCredentials(conn);
+  await migrateCatalog(conn);
+  await migrateEmailVerification(conn);
+  await migratePasswordRecovery(conn);
+  await migrateProfile(conn);
+  await migrateRequestSubmissions(conn);
+  await migrateNotificationReads(conn);
   const cats = [['Gasfitería','gasfiteria','Reparación e instalación'],['Electricidad','electricidad','Instalaciones eléctricas'],['Limpieza','limpieza','Limpieza del hogar'],['Carpintería','carpinteria','Muebles y reparaciones'],['Electrodomésticos','electrodomesticos','Reparación y soporte'],['Soporte técnico','soporte-tecnico','Equipos y computadoras']];
   for (const c of cats) await conn.execute('INSERT IGNORE INTO categories(name,slug,description) VALUES(?,?,?)',c);
+  if(!seedDemo){
+   console.log(`Esquema y categorías de ${database} preparados sin insertar cuentas de demostración.`);
+   return;
+  }
   const hash = await bcrypt.hash('HogarPro2026!',12);
   const demos = [
    {name:'Lucía Huamán',email:'cliente@hogarpro.local',phone:'+51 987 654 321',role:'client'},
@@ -34,4 +62,7 @@ export async function initialize(database = process.env.DB_NAME || 'hogarpro') {
   console.log(`Base ${database} preparada. Los registros existentes se conservaron.`);
  } finally { await conn.end(); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) initialize().catch(e=>{ console.error('No se pudo preparar la base:',e.message); process.exitCode=1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) initialize(undefined,{
+ seedDemo:process.env.NODE_ENV!=='production'&&!process.argv.includes('--schema-only'),
+ createDatabase:!process.argv.includes('--existing-db')
+}).catch(e=>{console.error('No se pudo preparar la base:',e.code||e.name);process.exitCode=1;});

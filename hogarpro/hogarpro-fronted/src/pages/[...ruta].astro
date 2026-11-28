@@ -2,9 +2,10 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import App from '../components/App';
 import ConfirmarSolicitudMultimodal from '../components/ConfirmarSolicitudMultimodal.astro';
+import BusquedaAccesible from '../components/BusquedaAccesible.astro';
 export function getStaticPaths() {
- return ['ingresar','registro','servicios','profesional','solicitar','mis-solicitudes','solicitud','panel-profesional','perfil','como-funciona'].map(ruta=>({params:{ruta}}));
+ return ['ingresar','ingresar-admin','registro','verificar-correo','recuperar-contrasena','servicios','profesional','solicitar','mis-solicitudes','notificaciones','solicitud','panel-profesional','perfil','como-funciona','agenda','admin','admin/users','admin/categories','admin/requests','admin/quotes','admin/incidents','admin/credentials'].map(ruta=>({params:{ruta}}));
 }
 const path = '/' + Astro.params.ruta;
 ---
-<BaseLayout><App client:load initialPath={path}><ConfirmarSolicitudMultimodal /></App></BaseLayout>
+<BaseLayout><App client:load initialPath={path}>{path === '/servicios' ? <BusquedaAccesible /> : <ConfirmarSolicitudMultimodal />}</App></BaseLayout>

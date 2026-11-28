@@ -17,7 +17,7 @@ Actualizado: 2026-11-28. Rama: `codex/product-readiness-20261128`.
 | Registro y validación | Cliente, profesional | Completa | P0 | Valida en servidor, cifra contraseña y no crea duplicados | Verificado en código, falta recorrido final |
 | Verificación de correo | Cliente, profesional | Completa | P0 | Código limitado, caducable, reenviable y probado con correo local | Implementada, pendiente prueba final conjunta |
 | Inicio, cierre y sesión | Todos | Parcial | P0 | Cookie segura, expiración, renovación controlada y cierre invalida sesión | Falta renovación y prueba de sesión vencida |
-| Recuperación de contraseña | Todos | No existe en esta rama | P0 | Respuesta uniforme, token hasheado, 15–30 min, uso único, límites e invalidación | Pendiente, primera implementación |
+| Recuperación de contraseña | Todos | Completa | P0 | Respuesta uniforme, token hasheado, 15–30 min, uso único, límites e invalidación | Hecho y prueba de integración superada |
 | Cambio de contraseña y correo | Todos | No existe | P1 | Reautenticación, verificación del nuevo correo y auditoría | Pendiente |
 | Desactivar cuenta | Todos | No existe | P1 | Confirmación, sesión invalidada, datos privados inaccesibles | Pendiente |
 | CSRF, XSS y cabeceras | Todos | Parcial | P0 | Origen permitido, Helmet, cookies y validación en servidor | Auditar y completar |
@@ -36,7 +36,7 @@ Actualizado: 2026-11-28. Rama: `codex/product-readiness-20261128`.
 | Reseñas y respuesta | Cliente, profesional | Parcial | P1 | Solo tras completar, una por trabajo, respuesta profesional | Falta respuesta y moderación |
 | Resumen descargable | Cliente, profesional | No existe | P2 | Documento accesible con datos de atención | Pendiente |
 | Disputas e incidencias | Cliente, profesional, admin | Parcial | P1 | Apertura, seguimiento, respuesta y auditoría | Existe incidencia, falta UX y SLA |
-| Bandeja de notificaciones | Cliente, profesional | No existe en esta rama | P0 | Eventos reales, destinatario, contador, lectura persistente y deduplicación | Pendiente, segunda implementación |
+| Bandeja de notificaciones | Cliente, profesional | Completa para eventos de atención | P0 | Eventos reales, destinatario, contador, lectura persistente y deduplicación | Hecho y prueba con dos cuentas superada; ampliar al sumar mensajes y pagos |
 | Preferencias de avisos | Cliente, profesional | No existe | P1 | Preferencias persistentes por canal y evento | Pendiente |
 | Correos transaccionales | Todos | Parcial | P1 | Plantillas y buzón local para eventos críticos | Solo verificación de correo |
 | Métricas administrativas | Admin | Parcial | P1 | Métricas de usuarios, trabajos, incidencias y estados | Completar |
