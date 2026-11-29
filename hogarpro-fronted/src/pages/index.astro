@@ -1,0 +1,16 @@
+---
+import HomeLayout from '../layouts/HomeLayout.astro';
+import HomeApp from '../components/HomeApp';
+import HomeSearch from '../components/HomeSearch.astro';
+import { homeSessionCookie, loadHomeData } from '../lib/home-data';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const sessionToken = Astro.cookies.get(homeSessionCookie)?.value;
+const initialData = await loadHomeData(sessionToken);
+---
+<HomeLayout>
+  <HomeApp client:idle initialData={initialData} migrateHomeCookie={!sessionToken}>
+    <HomeSearch slot="homeSearch" />
+  </HomeApp>
+</HomeLayout>

@@ -1,0 +1,26 @@
+---
+import '@fontsource-variable/inter';
+import '../styles/tokens.css';
+import '../styles/global.css';
+import '../styles/marketplace.css';
+import '../styles/shell.css';
+import '../styles/interface.css';
+import '../styles/accessibility.css';
+import DocumentLayout from './DocumentLayout.astro';
+import DashboardStyles from './DashboardStyles.astro';
+
+interface Props {
+  title?: string;
+  includeAdmin?: boolean;
+  includeDashboard?: boolean;
+  includeTracking?: boolean;
+}
+const {
+  title,
+  includeDashboard = false,
+} = Astro.props;
+---
+<DocumentLayout title={title}>
+  {includeDashboard && <DashboardStyles />}
+  <slot />
+</DocumentLayout>

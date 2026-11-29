@@ -1,0 +1,29 @@
+---
+interface Props { demo?: boolean }
+const { demo = false } = Astro.props;
+---
+<hp-confirmation data-demo={demo ? 'true' : undefined}>
+  <button type="submit" class="btn btn-primary sensory-button" data-confirm>
+    <span data-symbol aria-hidden="true">✓</span> <span data-label><span data-i18n="Confirmar solicitud">Confirmar solicitud</span></span>
+  </button>
+  <p role="status" aria-live="polite" aria-atomic="true" data-status></p>
+  <p role="alert" aria-atomic="true" data-error></p>
+</hp-confirmation>
+<script>
+  import '../lib/confirmation';
+</script>
+<style is:global>
+  hp-confirmation { display:grid; gap:12px; width:100%; max-width:520px; color:var(--color-lab-ink); }
+  .sensory-button { background:var(--color-sensory-bg); color:var(--color-white); white-space:normal; }
+  .sensory-button:hover { background:var(--color-sensory-hover); }
+  hp-confirmation :focus-visible { outline:3px solid var(--focus-ring); outline-offset:4px; }
+  hp-confirmation[data-state="success"] .sensory-button { background:var(--color-sensory-hover); }
+  hp-confirmation[data-state="processing"] [data-symbol] { border:2px solid var(--color-white); border-right-color:transparent; border-radius:50%; width:18px; height:18px; animation:confirmation-spin .8s linear infinite; }
+  hp-confirmation [data-status], hp-confirmation [data-error] { margin:0; font-size:14px; line-height:1.6; }
+  hp-confirmation [data-error] { color:var(--color-sensory-error); }
+  html[data-theme=dark] hp-confirmation { color:var(--ink); }
+  html[data-theme=dark] hp-confirmation [data-error] { color:var(--danger); }
+  html[data-theme=dark] hp-confirmation :focus-visible { outline-color:var(--focus-ring); }
+  @keyframes confirmation-spin { to { transform:rotate(360deg); } }
+  @media(prefers-reduced-motion:reduce) { .sensory-button { transition:none; } .sensory-button:active:not(:disabled) { transform:none; } hp-confirmation [data-symbol] { animation:none!important; } }
+</style>

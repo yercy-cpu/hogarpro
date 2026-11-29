@@ -1,0 +1,12 @@
+{
+  "name": "hogarpro",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "db:init": "npm run db:init --prefix hogarpro-backend",
+    "db:seed": "npm run db:seed --prefix hogarpro-backend",
+    "test": "npm test --prefix hogarpro-backend",
+    "test:frontend": "npm test --prefix hogarpro-fronted",
+    "build": "npm run build --prefix hogarpro-fronted"
+  }
+}

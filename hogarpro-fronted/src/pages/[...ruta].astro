@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import App from '../components/App';
+import ConfirmarSolicitudMultimodal from '../components/ConfirmarSolicitudMultimodal.astro';
+import BusquedaAccesible from '../components/BusquedaAccesible.astro';
+export function getStaticPaths() {
+ return ['ingresar','ingresar-admin','recuperar-contrasena','registro','verificar-correo','servicios','profesional','solicitar','mis-solicitudes','solicitud','mensajes','panel-profesional','perfil','como-funciona','agenda','admin','admin/users','admin/categories','admin/requests','admin/quotes','admin/incidents','admin/credentials'].map(ruta=>({params:{ruta}}));
+}
+const path = '/' + Astro.params.ruta;
+const includeAdmin = path === '/admin' || path.startsWith('/admin/');
+const includeTracking = path === '/solicitar' || path === '/solicitud';
+const includeDashboard = path === '/panel-profesional' || path === '/solicitud';
+---
+<BaseLayout includeAdmin={includeAdmin} includeDashboard={includeDashboard} includeTracking={includeTracking}>
+  <App client:load initialPath={path}>{path === '/servicios' ? <BusquedaAccesible /> : <ConfirmarSolicitudMultimodal />}</App>
+</BaseLayout>

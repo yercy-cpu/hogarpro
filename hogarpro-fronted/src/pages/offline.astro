@@ -1,0 +1,39 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LanguageControl from '../components/LanguageControl';
+---
+<BaseLayout title="Sin conexión · HogarPro">
+  <LanguageControl client:load />
+  <main id="contenido" tabindex="-1" class="container page flex items-center justify-center">
+    <article class="card recovery-card w-full max-w-xl p-8 grid gap-6 text-left">
+      <div class="flex items-center gap-4">
+        <span class="empty-symbol" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 8.8a15 15 0 0 1 20 0" />
+            <path d="M5 12.6a10 10 0 0 1 14 0" />
+            <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+            <path d="M12 20h.01" />
+            <path d="m2 2 20 20" />
+          </svg>
+        </span>
+        <div>
+          <p class="eyebrow mb-1"><span data-i18n="SIN CONEXIÓN A INTERNET">SIN CONEXIÓN A INTERNET</span></p>
+          <h1 class="text-3xl font-bold"><span data-i18n="No pudimos conectarnos a la red">No pudimos conectarnos a la red</span></h1>
+        </div>
+      </div>
+      <p class="text-muted"><span data-i18n="Comprueba tu conexión Wi-Fi o datos móviles. Conservamos tus borradores guardados para cuando vuelvas a estar en línea.">Comprueba tu conexión Wi-Fi o datos móviles. Conservamos tus borradores guardados para cuando vuelvas a estar en línea.</span></p>
+      <p id="offline-live-status" class="notice success" role="status" aria-live="polite" hidden><span data-i18n="La conexión volvió. Pulsa para recargar la página.">La conexión volvió. Pulsa para recargar la página.</span></p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="btn btn-primary" onclick="window.location.reload()"><span data-i18n="Reintentar conexión">Reintentar conexión</span></button>
+        <a class="btn btn-outline" href="/"><span data-i18n="Volver al inicio">Volver al inicio</span></a>
+      </div>
+    </article>
+  </main>
+  <script>
+    const status = document.getElementById('offline-live-status');
+    const notifyOnline = () => {
+      if (status && navigator.onLine) status.hidden = false;
+    };
+    window.addEventListener('online', notifyOnline);
+  </script>
+</BaseLayout>

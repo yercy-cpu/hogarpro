@@ -1,0 +1,29 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LanguageControl from '../components/LanguageControl';
+---
+<BaseLayout title="Inconveniente temporal · HogarPro">
+  <LanguageControl client:load />
+  <main id="contenido" tabindex="-1" class="container page flex items-center justify-center">
+    <article class="card recovery-card w-full max-w-xl p-8 grid gap-6 text-left">
+      <div class="flex items-center gap-4">
+        <span class="empty-symbol" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+            <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          </svg>
+        </span>
+        <div>
+          <p class="eyebrow mb-1">500</p>
+          <h1 class="text-3xl font-bold"><span data-i18n="Tuvimos un inconveniente temporal">Tuvimos un inconveniente temporal</span></h1>
+        </div>
+      </div>
+      <p class="text-muted"><span data-i18n="Tus datos están a salvo. Puedes volver a intentarlo en unos segundos o regresar al inicio.">Tus datos están a salvo. Puedes volver a intentarlo en unos segundos o regresar al inicio.</span></p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="btn btn-primary" onclick="window.location.reload()"><span data-i18n="Intentar nuevamente">Intentar nuevamente</span></button>
+        <a class="btn btn-outline" href="/"><span data-i18n="Volver al inicio">Volver al inicio</span></a>
+      </div>
+    </article>
+  </main>
+</BaseLayout>

@@ -1,0 +1,69 @@
+<section data-voice-search aria-label="Búsqueda por voz o teclado" data-i18n-aria-label="Búsqueda por voz o teclado">
+  <label class="voice-label" for="voice-query"><span data-i18n="Profesional o servicio">Profesional o servicio</span></label>
+  <div class="voice-input-wrap">
+    <svg class="search-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <input id="voice-query" name="q" maxlength="100" aria-describedby="voice-help voice-status" placeholder="Ej. limpieza o Carlos"  data-i18n-placeholder="Ej. limpieza o Carlos" />
+    <button class="microphone" type="button" data-dictate aria-label="Dictar búsqueda por voz" title="Buscar con tu voz" aria-pressed="false" data-i18n-aria-label="Dictar búsqueda por voz" data-i18n-title="Buscar con tu voz">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>
+    </button>
+  </div>
+  <span id="voice-help" class="voice-sr-only"><span data-i18n="Escribe o pulsa el micrófono para dictar. Revisa el texto y pulsa Buscar.">Escribe o pulsa el micrófono para dictar. Revisa el texto y pulsa Buscar.</span></span>
+  <div class="voice-meta">
+    <p id="voice-status" role="status" aria-live="polite" aria-atomic="true"><span data-i18n="Escribe o usa el micrófono para buscar.">Escribe o usa el micrófono para buscar.</span></p>
+    <button class="keyboard-switch" type="button" data-keyboard><span data-i18n="Usar teclado">Usar teclado</span></button>
+  </div>
+  <dialog aria-labelledby="voice-conflict-title">
+    <h2 id="voice-conflict-title"><span data-i18n="¿Qué texto quieres buscar?">¿Qué texto quieres buscar?</span></h2>
+    <p><span data-i18n="La voz y el teclado indicaron textos diferentes. Elige uno para continuar.">La voz y el teclado indicaron textos diferentes. Elige uno para continuar.</span></p>
+    <div class="voice-actions">
+      <button class="btn btn-primary" type="button" data-choose-typed></button>
+      <button class="btn btn-outline" type="button" data-choose-voice></button>
+    </div>
+  </dialog>
+</section>
+<script>
+  import { setupVoiceSearch } from '../lib/voiceSearch';
+  const mount = () => document.querySelectorAll<HTMLElement>('[data-voice-search]').forEach(setupVoiceSearch);
+  mount();
+  // The Astro slot is moved into the hydrated React catalog.
+  new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+</script>
+<style>
+  section { min-width: 0; width: 100%; }
+  .voice-label { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 600; }
+  .voice-input-wrap { display: flex; align-items: center; gap: 10px; height: 56px; padding: 5px 6px 5px 16px; border: 1px solid var(--color-input-border); border-radius: 12px; background: var(--color-voice-bg); transition: border-color .2s, box-shadow .2s; }
+  .voice-input-wrap:focus-within { border-color: var(--accent); outline: 3px solid var(--focus-ring); outline-offset: 3px; background: var(--surface); }
+  .search-symbol { flex-shrink: 0; color: var(--color-voice-symbol); }
+  input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; padding: 9px 0; outline: none; box-shadow: none; min-height: 44px; }
+  input:focus-visible { outline: none; }
+  .microphone { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: var(--color-voice-mic-bg); color: var(--color-voice-mic-ink); cursor: pointer; transition: background .2s; }
+  .microphone:hover { background: var(--color-voice-mic-hover); }
+  .microphone:disabled { cursor: default; }
+  [data-listening=true] .microphone { background: var(--primary); color: var(--color-white); opacity: 1; box-shadow: 0 0 0 4px var(--color-voice-ring); }
+  [data-listening=true] .voice-input-wrap { border-color: var(--accent); background: var(--color-voice-listen-bg); }
+  .voice-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 30px; margin-top: 7px; }
+  .voice-meta p { font-size: 12px; line-height: 1.5; color: var(--color-voice-meta); margin: 0; }
+  [data-listening=true] .voice-meta p { color: var(--color-voice-mic-ink); font-weight: 600; }
+  [data-error=true] .voice-meta p { color: var(--color-voice-error); }
+  .keyboard-switch { display: none; flex-shrink: 0; padding: 0 6px; border: 0; background: transparent; color: var(--color-voice-mic-ink); font-size: 12px; font-weight: 600; text-decoration: underline; }
+  [data-listening=true] .keyboard-switch { display: inline-block; }
+  .voice-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .microphone { animation: none !important; transition: none; } }
+  p { font-size: .875rem; margin-top: .6rem; color: var(--primary); }
+  .voice-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+  button { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+  dialog { max-width: min(520px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 12px; padding: 24px; color: var(--ink); }
+  dialog::backdrop { background: var(--color-voice-backdrop); }
+  h2 { font-size: 24px; }
+  :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+  :global(html[data-theme=dark]) .voice-input-wrap { background: var(--surface-soft); border-color: var(--color-input-border); }
+  :global(html[data-theme=dark]) input { background: transparent; color: var(--ink); }
+  :global(html[data-theme=dark]) .voice-input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--color-voice-ring); }
+  :global(html[data-theme=dark]) .microphone { background: var(--color-voice-mic-bg); color: var(--color-voice-mic-ink); }
+  :global(html[data-theme=dark]) .microphone:hover { background: var(--color-voice-mic-hover); }
+  :global(html[data-theme=dark]) :is(.voice-meta p,.search-symbol) { color: var(--muted); }
+  :global(html[data-theme=dark]) .keyboard-switch { color: var(--accent); }
+  :global(html[data-theme=dark]) [data-error=true] .voice-meta p { color: var(--color-voice-error); }
+  :global(html[data-theme=dark]) dialog { background: var(--surface); color: var(--ink); }
+  :global(html[data-theme=dark]) dialog p { color: var(--muted); }
+</style>

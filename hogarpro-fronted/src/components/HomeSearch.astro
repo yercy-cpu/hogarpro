@@ -1,0 +1,18 @@
+---
+import es from '../i18n/es.json';
+---
+<label class="home-search-label" for="home-service-search" data-message="home.searchLabel">{es.home.searchLabel}</label>
+<form class="search-form" action="/servicios">
+  <div class="search-box">
+    <img src="/assets/search.svg" width="20" height="20" alt="" aria-hidden="true" class="icon" />
+    <input
+      id="home-service-search" name="q"
+      maxlength="100"
+      aria-label={es.home.searchLabel}
+      placeholder={es.home.placeholder}
+      data-message-aria-label="home.searchLabel"
+      data-message-placeholder="home.placeholder"
+    />
+  </div>
+  <button class="btn btn-primary" type="submit" data-message="home.search">{es.home.search}</button>
+</form>

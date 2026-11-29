@@ -1,0 +1,61 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LanguageControl from '../components/LanguageControl';
+import { states, labels, signatures } from '../lib/multimodal';
+---
+<BaseLayout title="Firmas multimodales · HogarPro">
+  <LanguageControl client:load />
+  <header class="container site-header"><a class="text-link" href="/"><span data-i18n="← HogarPro">← HogarPro</span></a> · <a class="text-link" href="/demo-multimodal"><span data-i18n="Demo de solicitud">Demo de solicitud</span></a></header>
+  <main id="contenido" class="container page" data-no-button-sound>
+    <div class="page-head"><p class="eyebrow"><span data-i18n="ACTIVIDAD PRÁCTICA 14">ACTIVIDAD PRÁCTICA 14</span></p><h1><span data-i18n="Reconoce cada respuesta">Reconoce cada respuesta</span></h1><p><span data-i18n="Banco de firmas y prueba a ciegas. Esta página simula estados y no guarda solicitudes en MySQL.">Banco de firmas y prueba a ciegas. Esta página simula estados y no guarda solicitudes en MySQL.</span></p></div>
+    <section class="card lab-card" aria-labelledby="preferences-title">
+      <h2 id="preferences-title"><span data-i18n="Preferencias sensoriales">Preferencias sensoriales</span></h2>
+      <p><span data-i18n="Los botones del sistema conservan su sonido por defecto. Aquí puedes silenciarlo para todo HogarPro en este navegador.">Los botones del sistema conservan su sonido por defecto. Aquí puedes silenciarlo para todo HogarPro en este navegador.</span></p>
+      <div class="lab-actions"><label><input type="checkbox" id="lab-sound" checked /> <span data-i18n="Sonido">Sonido</span></label><label><input type="checkbox" id="lab-haptic" checked /> <span data-i18n="Vibración">Vibración</span></label><button type="button" class="btn btn-outline" id="lab-stop"><span data-i18n="Detener señales">Detener señales</span></button></div>
+      <p id="lab-support"></p>
+    </section>
+    <section class="card lab-card" aria-labelledby="practice-title">
+      <h2 id="practice-title"><span data-i18n="1. Aprende las cuatro firmas">1. Aprende las cuatro firmas</span></h2>
+      <p><span data-i18n="Prueba cada acción antes de la evaluación. Cada firma dura menos de un segundo y combina texto, símbolo, sonido y vibración compatible.">Prueba cada acción antes de la evaluación. Cada firma dura menos de un segundo y combina texto, símbolo, sonido y vibración compatible.</span></p>
+      <div class="lab-actions">{states.map(state => <button type="button" class="btn btn-primary" data-play={state}>{signatures[state].symbol} <span data-i18n={labels[state]}>{labels[state]}</span></button>)}</div>
+      <p id="lab-visual" role="status" aria-live="polite" aria-atomic="true"><span data-i18n="Selecciona una acción.">Selecciona una acción.</span></p>
+      <div class="table-scroll"><table><caption><span data-i18n="Matriz conceptual de firmas">Matriz conceptual de firmas</span></caption><thead><tr><th scope="col"><span data-i18n="Estado">Estado</span></th><th scope="col"><span data-i18n="Sonido">Sonido</span></th><th scope="col"><span data-i18n="Patrón háptico (ms)">Patrón háptico (ms)</span></th></tr></thead><tbody>{states.map(state => <tr><th scope="row"><span data-i18n={labels[state]}>{labels[state]}</span></th><td><span data-i18n={signatures[state].description}>{signatures[state].description}</span> <span data-i18n="Frecuencias:">Frecuencias:</span> {signatures[state].notes.join(' → ')} Hz.</td><td>{signatures[state].vibration.join(' / ')}</td></tr>)}</tbody></table></div>
+    </section>
+    <section class="card lab-card" aria-labelledby="trial-title">
+      <h2 id="trial-title"><span data-i18n="2. Prueba sin mirar la pantalla">2. Prueba sin mirar la pantalla</span></h2>
+      <p><span data-i18n="Participan al menos dos personas. Una persona facilitadora maneja los controles mientras la participante, sin ver la pantalla, escucha y siente la señal, dice el estado percibido y la facilitadora registra la respuesta. No deben leerse los nombres durante la emisión.">Participan al menos dos personas. Una persona facilitadora maneja los controles mientras la participante, sin ver la pantalla, escucha y siente la señal, dice el estado percibido y la facilitadora registra la respuesta. No deben leerse los nombres durante la emisión.</span></p>
+      <p><span data-i18n="Cada persona recibe 12 estímulos aleatorios (tres por estado), sin mostrar la respuesta correcta entre ensayos. Usa el mismo dispositivo durante cada ronda. El botón de reproducción no añade el sonido genérico de pulsación.">Cada persona recibe 12 estímulos aleatorios (tres por estado), sin mostrar la respuesta correcta entre ensayos. Usa el mismo dispositivo durante cada ronda. El botón de reproducción no añade el sonido genérico de pulsación.</span></p>
+      <label class="field"><span data-i18n="Participante anónimo">Participante anónimo</span><select id="lab-participant"><option value="P1"><span data-i18n="Participante 1">Participante 1</span></option><option value="P2"><span data-i18n="Participante 2">Participante 2</span></option><option value="P3"><span data-i18n="Participante 3">Participante 3</span></option></select></label>
+      <div class="lab-actions"><button type="button" class="btn btn-primary" id="lab-next"><span data-i18n="Reproducir siguiente estímulo">Reproducir siguiente estímulo</span></button></div>
+      <p id="lab-trial-status" role="status" aria-live="polite" aria-atomic="true"><span data-i18n="Sin ensayos registrados. Los resultados no están evaluados.">Sin ensayos registrados. Los resultados no están evaluados.</span></p>
+      <fieldset id="lab-answers" disabled><legend><span data-i18n="¿Qué estado indicó la persona?">¿Qué estado indicó la persona?</span></legend><div class="lab-actions">{states.map(state => <button type="button" class="btn btn-outline" data-answer={state}><span data-i18n={labels[state]}>{labels[state]}</span></button>)}</div></fieldset>
+      <p><span data-i18n="La prueba es presencial. Los registros permanecen en esta pestaña; descarga el CSV antes de cerrarla o recargar.">La prueba es presencial. Los registros permanecen en esta pestaña; descarga el CSV antes de cerrarla o recargar.</span></p>
+    </section>
+    <section class="card lab-card" aria-labelledby="results-title">
+      <h2 id="results-title"><span data-i18n="3. Matriz de confusión">3. Matriz de confusión</span></h2>
+      <p><span data-i18n="Filas: estado emitido. Columnas: respuesta de la persona. La diagonal indica aciertos.">Filas: estado emitido. Columnas: respuesta de la persona. La diagonal indica aciertos.</span></p>
+      <div class="table-scroll"><table><caption><span data-i18n="Resultados de esta sesión">Resultados de esta sesión</span></caption><thead><tr><th scope="col"><span data-i18n="Emitido / percibido">Emitido / percibido</span></th>{states.map(s => <th scope="col"><span data-i18n={labels[s]}>{labels[s]}</span></th>)}</tr></thead><tbody id="lab-matrix">{states.map(s => <tr><th scope="row"><span data-i18n={labels[s]}>{labels[s]}</span></th>{states.map(() => <td>0</td>)}</tr>)}</tbody></table></div>
+      <p id="lab-score" role="status"><span data-i18n="Pendiente: todavía no hay respuestas de participantes.">Pendiente: todavía no hay respuestas de participantes.</span></p>
+      <div class="lab-actions"><button type="button" class="btn btn-outline" id="lab-export" disabled><span data-i18n="Descargar resultados CSV">Descargar resultados CSV</span></button></div>
+      <label class="field"><span data-i18n="Conclusiones y ajustes realizados">Conclusiones y ajustes realizados</span><textarea id="lab-notes" placeholder="Anota confusiones, dispositivo utilizado, canales disponibles y cambios para repetir la prueba." data-i18n-placeholder="Anota confusiones, dispositivo utilizado, canales disponibles y cambios para repetir la prueba."></textarea></label>
+    </section>
+  </main>
+  <script>import '../lib/multimodalLab';</script>
+</BaseLayout>
+<style>
+  .lab-card { padding:28px; margin-bottom:24px; }
+  .lab-card h2 { font-size:24px; margin-bottom:14px; }
+  .lab-card p { margin:12px 0; line-height:1.65; }
+  .lab-actions { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0; }
+  .lab-actions label { display:flex; align-items:center; gap:10px; min-height:44px; }
+  input[type=checkbox] { width:20px; height:20px; }
+  fieldset { border:1px solid var(--color-lab-border); border-radius:12px; padding:16px; }
+  .table-scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; min-width:480px; font-size:14px; }
+  th, td { text-align:left; border:1px solid var(--color-lab-border); padding:12px; }
+  th { background:var(--color-lab-th-bg); color:var(--color-lab-ink); }
+  :global(html[data-theme=dark]) th { background:var(--surface-soft); color:var(--ink); }
+  caption { text-align:left; font-weight:600; padding:12px 0; }
+  :focus-visible { outline:3px solid var(--focus-ring); outline-offset:4px; }
+  @media(max-width:520px) { .lab-card { padding:20px; } .lab-actions .btn { flex:1 1 100%; } }
+</style>

@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LanguageControl from '../components/LanguageControl';
+import ConfirmarSolicitudMultimodal from '../components/ConfirmarSolicitudMultimodal.astro';
+---
+<BaseLayout title="Demostración multimodal · HogarPro">
+  <LanguageControl client:load />
+  <header class="container site-header"><a class="text-link" href="/"><span data-i18n="← Volver a HogarPro">← Volver a HogarPro</span></a> · <a class="text-link" href="/firmas-multimodales"><span data-i18n="Actividad 14: cuatro firmas y prueba a ciegas">Actividad 14: cuatro firmas y prueba a ciegas</span></a></header>
+  <main id="contenido" class="container page">
+    <div class="page-head"><p class="eyebrow"><span data-i18n="ACTIVIDAD ACADÉMICA">ACTIVIDAD ACADÉMICA</span></p><h1><span data-i18n="Confirmación multimodal">Confirmación multimodal</span></h1><p><span data-i18n="Demostración: no envía solicitudes ni crea registros en MySQL.">Demostración: no envía solicitudes ni crea registros en MySQL.</span></p></div>
+    <section class="card profile-form" aria-label="Prueba de confirmación" data-i18n-aria-label="Prueba de confirmación">
+      <p><span data-i18n="Confirma con el ratón, Enter o Espacio. El botón suena al enviar y reproduce una confirmación de 0,34 segundos al completarse. La vibración requiere un dispositivo compatible y puede ser bloqueada por el navegador.">Confirma con el ratón, Enter o Espacio. El botón suena al enviar y reproduce una confirmación de 0,34 segundos al completarse. La vibración requiere un dispositivo compatible y puede ser bloqueada por el navegador.</span></p>
+      <form class="form-stack" style="margin-top:24px">
+        <label class="radio-row"><input type="checkbox" data-demo-error /> <span data-i18n="Simular un error (sin señales de éxito)">Simular un error (sin señales de éxito)</span></label>
+        <ConfirmarSolicitudMultimodal demo />
+        <button type="reset" class="btn btn-outline"><span data-i18n="Reiniciar demostración">Reiniciar demostración</span></button>
+      </form>
+    </section>
+  </main>
+</BaseLayout>

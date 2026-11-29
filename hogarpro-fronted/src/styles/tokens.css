@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #0b424f;
+  --color-accent: #0f8a70;
+  --color-bg: #f5f9f8;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f8fbfa;
+  --color-ink: #172b36;
+  --color-muted: #647781;
+  --color-border: #e2e8e7;
+  --color-danger: #b42318;
+  --color-heading: #0b424f;
+  --color-focus-ring: #0b424f;
+  --color-warning-bg: #fff4de;
+  --color-warning-ink: #7a4c0b;
+  --color-warning-border: #e7c88a;
+
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-base: 16px;
+  --fs-h4: 20px;
+  --fs-h3: 24px;
+  --fs-h2: 32px;
+  --fs-h1: 40px;
+}
+
+/* Fuente única de Design Tokens para claro, oscuro y alto contraste */
+:root {
+  color-scheme: light;
+  --primary: #0b424f;
+  --primary-ink: #ffffff;
+  --accent: #0f8a70;
+  --bg: #f5f9f8;
+  --surface: #ffffff;
+  --surface-soft: #f8fbfa;
+  --ink: #172b36;
+  --muted: #647781;
+  --border: #e2e8e7;
+  --danger: #b42318;
+  --heading: var(--primary);
+  --focus-ring: #0b424f;
+  --focus-ring-light: #46b99b;
+  --radius: 12px;
+  --space: 8px;
+
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-on-primary: #ffffff;
+  --color-on-accent: #ffffff;
+  --color-input-border: #cbd5d4;
+  --color-placeholder: #6b7280;
+  --color-muted-alt: #64748b;
+
+  --color-nav-active: #a5e2ce;
+  --color-nav-border: #7ca7ab;
+  --color-nav-toggle-border: #8baeb2;
+  --color-nav-surface: #ffffff14;
+  --color-nav-hover: #ffffff12;
+  --color-nav-divider: #ffffff15;
+  --color-nav-control-border: #ffffff38;
+  --color-nav-control-bg: #ffffff0c;
+  --color-nav-control-hover: #ffffff20;
+  --color-nav-a11y-border: #ffffff70;
+  --color-nav-border-soft: #ffffff26;
+
+  --color-accent-hover: #0b715b;
+  --color-accent-soft: #e3f4ee;
+  --color-accent-border-hover: #7cbaa8;
+  --color-accent-tint: #eaf6f0;
+  --color-accent-strong: #08795f;
+  --color-accent-deep: #123e40;
+  --color-role-selected: #eaf6f0;
+  --color-card-border-soft: #dce8e3;
+
+  --color-hero-eyebrow: #9ee3cb;
+  --color-hero-muted: #d5e9e5;
+  --color-hero-note: #c3e1d9;
+  --color-hero-highlight-bg: #a4eed6;
+  --color-hero-highlight-ink: #0b424f;
+  --color-pro-eyebrow: #60ddc2;
+  --color-pro-muted: #b9d7d7;
+
+  --color-service-gasfiteria: #e8f3f7;
+  --color-service-electricidad: #fff4de;
+  --color-service-limpieza: #e5f3ef;
+  --color-service-carpinteria: #fff0e4;
+  --color-service-electrodomesticos: #f1eaff;
+  --color-service-soporte: #eaf3ff;
+
+  --color-notice-error-bg: #fff0ee;
+  --color-notice-error-ink: #92271e;
+  --color-notice-error-border: #f1c9c4;
+  --color-notice-success-bg: #e5f3ef;
+  --color-notice-success-ink: #0a674f;
+  --color-notice-success-border: #b7dfd1;
+  --color-notice-info-bg: #eaf3f7;
+  --color-notice-info-ink: var(--primary);
+  --color-warning-bg: #fff4de;
+  --color-warning-ink: #7a4c0b;
+  --color-warning-border: #e7c88a;
+
+  --color-badge-bg: #f1f4f5;
+  --color-badge-ink: #4d626c;
+  --color-badge-pending-bg: #fff4de;
+  --color-badge-pending-ink: #936014;
+  --color-badge-accepted-bg: #e2f3ec;
+  --color-badge-accepted-ink: #116d55;
+  --color-badge-completed-bg: #e5eefb;
+  --color-badge-completed-ink: #345e9c;
+  --color-badge-rejected-bg: #fcecec;
+  --color-badge-rejected-ink: #a4433b;
+
+  --color-skeleton: #e6eeeb;
+  --color-empty-symbol: #d8eef5;
+  --color-timeline-line: #d9e9e3;
+  --color-toggle-off: #78949b;
+  --color-toggle-on: #4fc8a6;
+
+  --color-backdrop: #0b243b75;
+  --color-backdrop-strong: #0b243b80;
+  --color-shadow-menu: #0b424f14;
+  --color-shadow-dialog: #0b243b26;
+  --color-shadow-nav: #0b424f33;
+  --color-scrim: #0b424f80;
+  --color-scrim-strong: #0b424f99;
+  --color-split-control-border: #ffffff99;
+
+  --color-dashboard-bg: #edf6f2;
+  --color-dashboard-border: #d7e8e1;
+  --color-dashboard-greeting: #356658;
+  --color-metric-pending: #b46b13;
+  --color-metric-rating: #6a58a1;
+  --color-rating-star: #ae6814;
+  --color-inbox-bg: #e7f5ee;
+  --color-dot-muted: #84938e;
+
+  --color-voice-bg: #f8fbfa;
+  --color-voice-symbol: #637b80;
+  --color-voice-mic-bg: #e0f2eb;
+  --color-voice-mic-ink: #096650;
+  --color-voice-mic-hover: #c7e9dd;
+  --color-voice-listen-bg: #f0faf6;
+  --color-voice-ring: #0f8a701a;
+  --color-voice-meta: #526a71;
+  --color-voice-error: #a52a21;
+  --color-voice-backdrop: #172b3680;
+
+  --color-lab-border: #bacdca;
+  --color-lab-th-bg: #edf5f2;
+  --color-lab-ink: #123e40;
+  --color-sensory-bg: #146348;
+  --color-sensory-hover: #104f3a;
+  --color-sensory-error: #8b2020;
+
+  --color-hc-focus-halo: #ffdd00;
+  --color-hc-disabled: #555555;
+  --color-hc-skeleton: #dddddd;
+  --color-hc-backdrop: #000000bb;
+
+  --color-rec-verified-bg: #e4f3f6;
+  --color-rec-verified-ink: #0b424f;
+  --color-rec-verified-border: #b6d7df;
+  --color-rec-featured-bg: #e2f5ee;
+  --color-rec-featured-ink: #0a674f;
+  --color-rec-featured-border: #a8decb;
+  --color-rec-expert-bg: #fff3db;
+  --color-rec-expert-ink: #7a4c0b;
+  --color-rec-expert-border: #e7c580;
+
+  --color-notif-badge-bg: #d92d20;
+  --color-notif-badge-ink: #ffffff;
+  --color-chat-own-bg: #e3f4ee;
+  --color-chat-own-border: #b7dfd1;
+  --color-chat-other-bg: #f8fbfa;
+  --color-star-active: #c87a12;
+  --color-star-inactive: #c2cfd2;
+}
+
+html[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0e191e;
+  --surface: #17272e;
+  --surface-soft: #1b3037;
+  --ink: #e6f1f1;
+  --muted: #a4bac2;
+  --border: #30464e;
+  --accent: #65d6b5;
+  --danger: #ffaaa0;
+  --heading: #c7eee8;
+  --focus-ring: #83e7cb;
+  --focus-ring-light: #83e7cb;
+
+  --color-input-border: #48616b;
+  --color-placeholder: #a4b8c0;
+  --color-nav-surface: #123b47;
+  --color-nav-border-soft: #2c535d;
+  --color-accent-strong: #147d65;
+  --color-accent-hover: #196f5d;
+  --color-accent-soft: #213f3b;
+  --color-accent-border-hover: #4faaa1;
+  --color-danger-hover: #a93932;
+  --color-btn-outline-hover-dark: #223f3d;
+  --color-step-active-dark: #185b61;
+  --color-skeleton: #2b4148;
+  --color-empty-symbol: #25424e;
+
+  --color-notice-error-bg: #3e2729;
+  --color-notice-error-ink: #ffb7ac;
+  --color-notice-error-border: #7b4945;
+  --color-notice-success-bg: #1c3a33;
+  --color-notice-success-ink: #9aead0;
+  --color-notice-success-border: #376b5b;
+  --color-notice-info-bg: #1e3645;
+  --color-notice-info-ink: #bfdeef;
+  --color-warning-bg: #3d3118;
+  --color-warning-ink: #f7d996;
+  --color-warning-border: #7b622c;
+
+  --color-badge-bg: #2a3e46;
+  --color-badge-ink: #c5d7dd;
+  --color-badge-pending-bg: #493d22;
+  --color-badge-pending-ink: #f5d28c;
+  --color-badge-accepted-bg: #214238;
+  --color-badge-accepted-ink: #98e2c2;
+  --color-badge-completed-bg: #263e5a;
+  --color-badge-completed-ink: #bad6fc;
+  --color-badge-rejected-bg: #472b30;
+  --color-badge-rejected-ink: #ffc0b8;
+
+  --color-dashboard-bg: #152f2d;
+  --color-dashboard-border: #2e4d47;
+  --color-dashboard-greeting: #9ed5bf;
+  --color-inbox-bg: #1c3931;
+  --color-rating-star: #efbd70;
+
+  --color-voice-mic-bg: #254b42;
+  --color-voice-mic-ink: #a2f0d6;
+  --color-voice-mic-hover: #326052;
+  --color-voice-ring: #65d6b522;
+  --color-voice-error: #ffb7ac;
+
+  --color-rec-verified-bg: #1c3a45;
+  --color-rec-verified-ink: #b2e2ee;
+  --color-rec-verified-border: #3a6573;
+  --color-rec-featured-bg: #1c3d35;
+  --color-rec-featured-ink: #9ae8cc;
+  --color-rec-featured-border: #397563;
+  --color-rec-expert-bg: #3e3118;
+  --color-rec-expert-ink: #f7d996;
+  --color-rec-expert-border: #7b622c;
+
+  --color-notif-badge-bg: #ff6b6b;
+  --color-notif-badge-ink: #0e191e;
+  --color-chat-own-bg: #1e3e37;
+  --color-chat-own-border: #35675a;
+  --color-chat-other-bg: #1b3037;
+  --color-star-active: #f4bd60;
+  --color-star-inactive: #4d636c;
+}
+
+html[data-contrast=high] {
+  color-scheme: light;
+  --primary: #111; --accent: #003e33; --bg: #fff;
+  --surface: #fff; --surface-soft: #fff; --ink: #111;
+  --muted: #222; --border: #111; --danger: #8b0000;
+  --heading: #111; --focus-ring: #111;
+  --color-input-border: #111;
+  --color-placeholder: #333;
+  --color-warning-bg: #fff;
+  --color-warning-ink: #111;
+  --color-warning-border: #111;
+  --color-lab-border: #111;
+  --color-lab-th-bg: #fff;
+  --color-lab-ink: #111;
+  --color-sensory-error: #8b0000;
+  --color-rec-verified-bg: #fff;
+  --color-rec-verified-ink: #111;
+  --color-rec-verified-border: #111;
+  --color-rec-featured-bg: #fff;
+  --color-rec-featured-ink: #111;
+  --color-rec-featured-border: #111;
+  --color-rec-expert-bg: #fff;
+  --color-rec-expert-ink: #111;
+  --color-rec-expert-border: #111;
+  --color-notif-badge-bg: #111;
+  --color-notif-badge-ink: #fff;
+  --color-chat-own-bg: #fff;
+  --color-chat-own-border: #111;
+  --color-chat-other-bg: #fff;
+  --color-star-active: #111;
+  --color-star-inactive: #555;
+  color: var(--ink);
+  background: var(--bg);
+}
