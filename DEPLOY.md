@@ -23,7 +23,7 @@ Configura las variables en el gestor de secretos del alojamiento o en un archivo
 | API | `TRUST_PROXY` | Proxy confiable: `loopback` para Nginx en el mismo servidor, o `1` en Render/Railway/Cloudflare. |
 | API | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | Conexión a MySQL. En nubes gestionadas (Aiven, TiDB Cloud, Railway) activa `DB_SSL=true`. Usa `DB_SSL_REJECT_UNAUTHORIZED=false` solo si el proveedor usa certificado autofirmado sin CA montada. |
 | API | `EMAIL_VERIFICATION_SECRET` | Secreto privado (`>= 32` caracteres aleatorios), estable entre reinicios y compartido entre réplicas. |
-| API | `SMTP_MODE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | En producción pública usa `SMTP_MODE=smtp` (o `console` temporalmente mientras configuras un proveedor SMTP). El puerto `465` usa `SMTP_SECURE=true`; el `587` (STARTTLS) usa `SMTP_SECURE=false`. |
+| API | `SMTP_MODE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `BREVO_API_KEY`, `RESEND_API_KEY` | En producción pública usa `SMTP_MODE=smtp` (`465` TLS o `587` STARTTLS) **o**, en plataformas como Railway Trial/Hobby donde los puertos SMTP están bloqueados, define `BREVO_API_KEY` (o `RESEND_API_KEY`) junto con `SMTP_FROM` para enviar vía API HTTPS (puerto 443). |
 | Astro | `NODE_ENV=production`, `HOST`, `PORT`, `HOGARPRO_API_ORIGIN` | En PaaS/contenedores usa `HOST=0.0.0.0`. `HOGARPRO_API_ORIGIN` apunta a la URL interna o pública de la API Express (sin barra final); el proxy SSR en `/api/*` reenvía cookies y cabeceras manteniendo todo bajo el mismo dominio HTTPS (`SameSite=Lax`). |
 
 ## Despliegue rápido HTTPS en PaaS (Render / Railway + MySQL gestionado)
