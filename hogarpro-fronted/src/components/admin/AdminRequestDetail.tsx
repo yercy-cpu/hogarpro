@@ -1,9 +1,9 @@
-import { useResource } from '../lib/hooks';
-import { appointment, dateTime, statuses, type Quote, type RequestStatus, type Review } from '../lib/api';
-import { formatMoney } from '../i18n/format';
-import { useI18n } from '../i18n/I18n';
-import { Badge, ErrorBox, Skeleton, StatusBadge } from './UI';
-import { BookingTime } from './ServiceWorkflow';
+import { useResource } from '../../lib/hooks';
+import { appointment, dateTime, statuses, type Quote, type RequestStatus, type Review } from '../../lib/api';
+import { formatMoney } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18n';
+import { Badge, ErrorBox, Skeleton, StatusBadge } from '../UI';
+import { BookingTime } from '../ServiceWorkflow';
 
 interface AdminRequestDetailRecord {
   id: number;
@@ -165,7 +165,7 @@ export default function AdminRequestDetail({ code }: { code: string }) {
                       <li key={inc.id}>
                         <div className="admin-sublist-head">
                           <a className="text-link" href={`/admin/incidents?id=${inc.id}`}>
-                            IN-{String(inc.id).padStart(4, '0')} · {tx(incidentKinds[inc.kind])}
+                            {`IN-${String(inc.id).padStart(4, '0')} · `}{tx(incidentKinds[inc.kind])}
                           </a>
                           <StatusBadge
                             tone={inc.status === 'open' ? 'warning' : inc.status === 'reviewing' ? 'info' : 'success'}

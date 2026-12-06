@@ -14,13 +14,13 @@ const PasswordReset = lazy(() => import('./PasswordReset'));
 const Auth = lazy(() => import('./Auth').then(m => ({ default: m.Auth })));
 const Profile = lazy(() => import('./Profile').then(m => ({ default: m.Profile })));
 const MessagesCenter = lazy(() => import('./MessagesCenter'));
-const Catalog = lazy(() => import('./Catalog').then(m => ({ default: m.Catalog })));
-const HowItWorks = lazy(() => import('./Catalog').then(m => ({ default: m.HowItWorks })));
-const ProfessionalProfile = lazy(() => import('./Catalog').then(m => ({ default: m.ProfessionalProfile })));
-const RequestWizard = lazy(() => import('./Requests').then(m => ({ default: m.RequestWizard })));
-const RequestList = lazy(() => import('./Requests').then(m => ({ default: m.RequestList })));
-const RequestDetail = lazy(() => import('./Requests').then(m => ({ default: m.RequestDetail })));
-const ProfessionalPanel = lazy(() => import('./Requests').then(m => ({ default: m.ProfessionalPanel })));
+const Catalog = lazy(() => import('./catalog/CatalogPage'));
+const HowItWorks = lazy(() => import('./catalog/HowItWorks'));
+const ProfessionalProfile = lazy(() => import('./catalog/ProfessionalProfile'));
+const RequestWizard = lazy(() => import('./requests/RequestWizard'));
+const RequestList = lazy(() => import('./requests/RequestList'));
+const RequestDetail = lazy(() => import('./requests/RequestDetail'));
+const ProfessionalPanel = lazy(() => import('./requests/ProfessionalPanel'));
 
 function routeSkeleton(path: string) {
  if (path.startsWith('/admin')) return <Skeleton variant="table" count={5} />;

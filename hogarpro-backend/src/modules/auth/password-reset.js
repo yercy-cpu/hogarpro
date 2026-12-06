@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { createMailSender } from './mailer.js';
+import { createMailSender } from '../../core/mailer.js';
 
 const cooldownSeconds = 60;
 const maxSendsPerHour = 5;

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {api} from '../lib/api';
-import {useI18n} from '../i18n/I18n';
-import {Button,ErrorBox,FieldError} from './UI';
+import {api} from '../../lib/api';
+import {useI18n} from '../../i18n/I18n';
+import {Button,ErrorBox,FieldError} from '../UI';
 
 type Category={id:number;name:string;description:string;enabled:boolean};
 export default function CategoryEditor({category,onSaved}:{category?:Category;onSaved?:()=>void}){

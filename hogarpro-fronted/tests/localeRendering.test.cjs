@@ -12,7 +12,7 @@ test('Quechua has the same structured keys, UI messages and variables as Spanish
 });
 test('all application sections reference translated text instead of raw Spanish JSX',()=>{
  const untranslated=[],missing=[];
- for(const file of ['App','Auth','Profile','Requests','Catalog','ServiceWorkflow','Agenda','ConfirmationDialog']){
+ for(const file of ['App','Auth','Profile','Requests','Catalog','ui/Primitives','ui/Badges','ui/CatalogCards','catalog/CatalogPage','catalog/ProfessionalProfile','catalog/HowItWorks','requests/RequestWizard','requests/RequestList','requests/RequestDetail','requests/ProfessionalPanel','admin/AdminShell','admin/AdminOverview','admin/AdminSectionTable','admin/AdminRequestDetail','admin/AdminCategories','ServiceWorkflow','Agenda','ConfirmationDialog']){
   const ast=parse(readFileSync(`src/components/${file}.tsx`,'utf8'),{sourceType:'module',plugins:['typescript','jsx']});
   walk(ast,node=>{if(node.type==='JSXText'&&/[a-záéíóúñ]/i.test(node.value))untranslated.push(`${file}: ${node.value.trim()}`);if(node.type==='CallExpression'&&node.callee.name==='tx'&&node.arguments[0]?.type==='StringLiteral'){const text=node.arguments[0].value;if(!['HogarPro','HP-'].includes(text)&&!Object.hasOwn(dictionariesByLanguage.es.ui,text))missing.push(`${file}: ${text}`);}});
  }

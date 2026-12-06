@@ -1,6 +1,6 @@
 import {createHmac,randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
-import {createMailSender} from './mailer.js';
+import {createMailSender} from '../../core/mailer.js';
 
 const cookie='hogarpro_verification';
 const ticketLifetime=60*60*1000;
