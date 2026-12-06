@@ -3,6 +3,13 @@ import { useI18n } from '../i18n/I18n';
 import { api, dateTime, type AppNotification, type User } from '../lib/api';
 import { Button } from './UI';
 
+function translateNotificationTitle(title: string, tx: (source: string) => string): string {
+  const parts = title.split(' · ');
+  if (parts.length < 2) return tx(title);
+  const [prefix, ...rest] = parts;
+  return `${tx(prefix)} · ${rest.join(' · ')}`;
+}
+
 export default function NotificationBell({ user }: { user: User | null }) {
   const { tx, language } = useI18n();
   const [open, setOpen] = useState(false);
@@ -98,6 +105,7 @@ export default function NotificationBell({ user }: { user: User | null }) {
         type="button"
         className="notification-bell"
         aria-label={label}
+        title={label}
         aria-expanded={open}
         aria-controls="notification-panel"
         onClick={() => {
@@ -137,7 +145,7 @@ export default function NotificationBell({ user }: { user: User | null }) {
                     }}
                   >
                     <strong>
-                      {n.title}
+                      {translateNotificationTitle(n.title, tx)}
                       {!n.is_read && (
                         <>
                           {' · '}
@@ -145,16 +153,20 @@ export default function NotificationBell({ user }: { user: User | null }) {
                         </>
                       )}
                     </strong>
-                    <p>{n.body}</p>
+                    <p>{tx(n.body)}</p>
                     <small>{dateTime(n.created_at, language)}</small>
                   </a>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="grid gap-1">
+            <div className="grid gap-1 notification-empty">
               <strong>{tx('No tienes notificaciones todavía.')}</strong>
-              <small>{tx('Cuando recibas solicitudes, cotizaciones o mensajes, aparecerán aquí.')}</small>
+              <small>
+                {user.role === 'admin'
+                  ? tx('Cuando se registren incidencias o documentos pendientes de validación, aparecerán aquí.')
+                  : tx('Cuando recibas solicitudes, cotizaciones o mensajes, aparecerán aquí.')}
+              </small>
             </div>
           )}
         </section>

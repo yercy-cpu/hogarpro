@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 const vm = require('node:vm');
-function setup(language = "es") {
+function setup(language = "es", { online = true } = {}) {
   class Element {
     value = ''; dataset = {}; listeners = {}; open = false;
     addEventListener(type, fn) { this.listeners[type] = fn; }
@@ -19,7 +19,7 @@ function setup(language = "es") {
   root.querySelector = s => elements[s]; root.closest = () => form;
   let engine;
   const localeEvents = {};
-  const context = { ...i18nHarness.dictionaries(), root, location: { search: '?q=Carlos' }, URLSearchParams, Event, setTimeout: () => 1, clearTimeout() {}, emitFeedback() {}, prepareFeedback() {}, window: { addEventListener(type,fn) { localeEvents[type]=fn; }, SpeechRecognition: class { constructor() { engine = this; } start() {} abort() { this.onend?.(); } } } };
+  const context = { ...i18nHarness.dictionaries(), root, navigator: { onLine: online }, location: { search: '?q=Carlos' }, URLSearchParams, Event, setTimeout: () => 1, clearTimeout() {}, emitFeedback() {}, prepareFeedback() {}, window: { isSecureContext: true, addEventListener(type,fn) { localeEvents[type]=fn; }, SpeechRecognition: class { constructor() { engine = this; } start() {} abort() { this.onend?.(); } } } };
   vm.createContext(context);
   const source = i18nHarness.source()+"\n"+stripTypeScriptTypes(readFileSync('src/lib/voiceSearch.ts','utf8').replace(/^import .*;\r?\n/gm,'')).replace(/export /g,'');
   vm.runInContext(source + `\nsetLanguage('${language}');setupVoiceSearch(root);`, context);
@@ -52,4 +52,16 @@ test('Quechua keeps keyboard input and never starts unsupported voice recognitio
  s.changeLanguage('en');assert.equal(s.elements['[data-dictate]'].disabled,false);
  s.click('[data-dictate]');assert.equal(s.engine.lang,'en-US');
  s.changeLanguage('qu');s.result('unwanted late text');assert.equal(s.elements.input.value,'Carlos');
+});
+test('network speech error distinguishes browser speech availability from real offline state', () => {
+  const onlineSession = setup('es', { online: true });
+  onlineSession.click('[data-dictate]');
+  onlineSession.engine.onerror({ error: 'network' });
+  assert.doesNotMatch(onlineSession.elements['[role=status]'].textContent, /El servicio de voz no tiene conexión/);
+  assert.match(onlineSession.elements['[role=status]'].textContent, /navegador no puede activar|permisos/i);
+
+  const offlineSession = setup('es', { online: false });
+  offlineSession.click('[data-dictate]');
+  offlineSession.engine.onerror({ error: 'network' });
+  assert.match(offlineSession.elements['[role=status]'].textContent, /No tienes conexión a internet/);
 });

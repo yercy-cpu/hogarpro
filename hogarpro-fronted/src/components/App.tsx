@@ -3,6 +3,7 @@ import AppShell from './AppShell';
 import { Empty, Skeleton } from './UI';
 import { destination } from '../lib/authDestination';
 import { I18nProvider, useI18n } from '../i18n/I18n';
+import type { User } from '../lib/api';
 
 export { NavigationLinks } from './AppShell';
 
@@ -28,14 +29,18 @@ function routeSkeleton(path: string) {
  return <Skeleton variant="cards" count={3} />;
 }
 
-export default function App({initialPath,children}:{initialPath:string;children?:ReactNode}) {
- return <I18nProvider><AppRoutes initialPath={initialPath}>{children}</AppRoutes></I18nProvider>;
+export default function App({initialPath,initialSession,children}:{initialPath:string;initialSession?:{user:User|null};children?:ReactNode}) {
+ return <I18nProvider><AppRoutes initialPath={initialPath} initialSession={initialSession}>{children}</AppRoutes></I18nProvider>;
 }
 
-function AppRoutes({initialPath,children}:{initialPath:string;children?:ReactNode}) {
+function AppRoutes({initialPath,initialSession,children}:{initialPath:string;initialSession?:{user:User|null};children?:ReactNode}) {
  const {tx}=useI18n();
- return <AppShell initialPath={initialPath} renderPage={({path,user,onAvailability})=>{
+ return <AppShell initialPath={initialPath} initialSession={initialSession} renderPage={({path,user,onAvailability})=>{
+  const adminRequestMatch = /^\/admin\/requests\/((?:HP-)?0*\d{1,10})$/i.exec(path);
   const view = (() => {
+   if (adminRequestMatch) {
+    return <AdminPanel section="requests" requestCode={adminRequestMatch[1].toUpperCase()} />;
+   }
    switch(path){
     case '/admin':return <AdminPanel section="overview"/>;
     case '/admin/users':return <AdminPanel section="users"/>;

@@ -48,6 +48,11 @@ export function setupVoiceSearch(root: HTMLElement) {
   if (!Engine) { dictate.disabled = true; status.textContent = tx("Este navegador no admite dictado. Puedes completar la búsqueda escribiendo."); }
   dictate.addEventListener('click', () => {
     if (!Engine || getLanguage() === 'qu') return;
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      prepareFeedback();
+      fallback(tx("El dictado por voz requiere una conexión segura (HTTPS) y permisos de micrófono."));
+      return;
+    }
     prepareFeedback(); stop(); const token = session;
     changed = false; active = true;
     try {
@@ -67,7 +72,16 @@ export function setupVoiceSearch(root: HTMLElement) {
       };
       recognition.onerror = event => {
         if (token !== session) return;
-        const reasons: Record<string, string> = { 'not-allowed': tx("No se permitió usar el micrófono."), 'service-not-allowed': tx("El servicio de voz no está permitido."), 'audio-capture': tx("No encontramos un micrófono disponible."), 'no-speech': tx("No detectamos voz."), network: tx("El servicio de voz no tiene conexión.") };
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const reasons: Record<string, string> = {
+          'not-allowed': tx("No se permitió usar el micrófono."),
+          'service-not-allowed': tx("El navegador bloqueó el reconocimiento de voz. Revisa los permisos o usa el teclado."),
+          'audio-capture': tx("No encontramos un micrófono disponible."),
+          'no-speech': tx("No detectamos voz."),
+          network: offline
+            ? tx("No tienes conexión a internet para usar el dictado por voz.")
+            : tx("Tu navegador no puede activar el servicio de dictado por voz en este momento. Verifica los permisos o escribe tu búsqueda."),
+        };
         fallback(reasons[event.error] || tx("El dictado no pudo continuar."));
       };
       recognition.onend = () => { if (token === session) fallback(tx("El dictado terminó sin un texto válido.")); };

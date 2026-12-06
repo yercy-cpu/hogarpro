@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { api, ApiError } from '../lib/api';
 import { Breadcrumbs, Button, ErrorBox, FieldError } from './UI';
+
+const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 export default function PasswordReset() {
   const { t, tx } = useI18n();
@@ -15,17 +17,30 @@ export default function PasswordReset() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
+  const emailRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   async function requestCode(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true);
     setError('');
+    const nextFields: Record<string, string> = {};
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) nextFields.email = tx('Completa este campo.');
+    else if (!isEmail(trimmedEmail)) nextFields.email = tx('Ingresa un correo válido.');
+    if (Object.keys(nextFields).length) {
+      setFields(nextFields);
+      emailRef.current?.focus();
+      return;
+    }
+    setBusy(true);
     setFields({});
     try {
       const result = await api<{ message: string }>('/auth/password-reset/request', {
         method: 'POST',
-        body: { email },
+        body: { email: trimmedEmail },
         feedback: false,
       });
       setNotice(result.message);
@@ -42,11 +57,20 @@ export default function PasswordReset() {
     event.preventDefault();
     if (busy) return;
     setError('');
-    setFields({});
-    if (password !== confirm) {
-      setFields({ confirm: tx('Las contraseñas no coinciden.') });
+    const nextFields: Record<string, string> = {};
+    if (!/^\d{6}$/.test(code)) nextFields.code = tx('Ingresa el código de 6 dígitos.');
+    if (!password) nextFields.password = tx('Completa este campo.');
+    else if (password.length < 8 || password.length > 72) nextFields.password = tx('Usa una contraseña de 8 a 72 caracteres.');
+    if (!confirm) nextFields.confirm = tx('Completa este campo.');
+    else if (password !== confirm) nextFields.confirm = tx('Las contraseñas no coinciden.');
+    if (Object.keys(nextFields).length) {
+      setFields(nextFields);
+      if (nextFields.code) codeRef.current?.focus();
+      else if (nextFields.password) passwordRef.current?.focus();
+      else confirmRef.current?.focus();
       return;
     }
+    setFields({});
     setBusy(true);
     try {
       const result = await api<{ message: string }>('/auth/password-reset/confirm', {
@@ -67,8 +91,8 @@ export default function PasswordReset() {
     <div className="auth-layout auth-entry">
       <aside className="auth-aside">
         <span className="logo">{tx('HogarPro')}</span>
-        <h2>{tx('Recupera tu contraseña')}</h2>
-        <p>{tx('Ingresa tu correo registrado para recibir un código de 6 dígitos y elegir una nueva contraseña.')}</p>
+        <h2>{tx('Acceso seguro a tu cuenta')}</h2>
+        <p>{tx('El código temporal tiene validez limitada y te permite restablecer tu clave sin perder tus solicitudes.')}</p>
       </aside>
       <div className="auth-content">
         <Breadcrumbs
@@ -90,23 +114,26 @@ export default function PasswordReset() {
         )}
 
         {step === 'request' && (
-          <form className="form-stack" onSubmit={requestCode}>
+          <form className="form-stack" noValidate onSubmit={requestCode}>
             <label className="field">
               {tx('Correo electrónico')}
               <input
+                ref={emailRef}
+                id="reset-email"
                 name="email"
                 type="email"
                 autoComplete="email"
-                required
                 maxLength={190}
                 value={email}
+                aria-invalid={Boolean(fields.email)}
+                aria-describedby={fields.email ? 'reset-email-error' : undefined}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setFields((f) => ({ ...f, email: '' }));
                 }}
                 placeholder="nombre@correo.com"
               />
-              <FieldError message={fields.email} />
+              <FieldError id="reset-email-error" message={fields.email} />
             </label>
             <Button type="submit" disabled={busy}>
               {busy ? tx('Un momento…') : tx('Enviar código')}
@@ -118,37 +145,39 @@ export default function PasswordReset() {
         )}
 
         {step === 'confirm' && (
-          <form className="form-stack" onSubmit={confirmReset}>
+          <form className="form-stack" noValidate onSubmit={confirmReset}>
             <label className="field">
               {tx('Código de 6 dígitos')}
               <input
+                ref={codeRef}
+                id="reset-code"
                 name="code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                required
-                minLength={6}
                 maxLength={6}
-                pattern="\d{6}"
                 value={code}
+                aria-invalid={Boolean(fields.code)}
+                aria-describedby={fields.code ? 'reset-code-error' : undefined}
                 onChange={(e) => {
                   setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
                   setFields((f) => ({ ...f, code: '' }));
                 }}
               />
-              <FieldError message={fields.code} />
+              <FieldError id="reset-code-error" message={fields.code} />
             </label>
             <label className="field">
               {tx('Nueva contraseña')}
               <div className="password-wrap">
                 <input
+                  ref={passwordRef}
                   id="reset-new-password"
                   name="password"
                   type={show ? 'text' : 'password'}
                   autoComplete="new-password"
-                  required
-                  minLength={8}
                   maxLength={72}
                   value={password}
+                  aria-invalid={Boolean(fields.password)}
+                  aria-describedby={fields.password ? 'reset-password-error' : undefined}
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setFields((f) => ({ ...f, password: '', confirm: '' }));
@@ -164,24 +193,26 @@ export default function PasswordReset() {
                   {show ? tx('Ocultar') : tx('Mostrar')}
                 </button>
               </div>
-              <FieldError message={fields.password} />
+              <FieldError id="reset-password-error" message={fields.password} />
             </label>
             <label className="field">
               {tx('Confirmar nueva contraseña')}
               <input
+                ref={confirmRef}
+                id="reset-confirm-password"
                 name="confirm"
                 type={show ? 'text' : 'password'}
                 autoComplete="new-password"
-                required
-                minLength={8}
                 maxLength={72}
                 value={confirm}
+                aria-invalid={Boolean(fields.confirm)}
+                aria-describedby={fields.confirm ? 'reset-confirm-error' : undefined}
                 onChange={(e) => {
                   setConfirm(e.target.value);
                   setFields((f) => ({ ...f, confirm: '' }));
                 }}
               />
-              <FieldError message={fields.confirm} />
+              <FieldError id="reset-confirm-error" message={fields.confirm} />
             </label>
             <Button type="submit" disabled={busy}>
               {busy ? tx('Un momento…') : tx('Restablecer contraseña')}
@@ -194,6 +225,7 @@ export default function PasswordReset() {
                 setStep('request');
                 setNotice('');
                 setError('');
+                setFields({});
               }}
             >
               {tx('Solicitar otro código')}

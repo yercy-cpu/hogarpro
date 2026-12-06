@@ -18,7 +18,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { z, ZodError } from 'zod';
 
 const text = (min,max) => z.string().trim().min(min).max(max);
-const phone = z.string().regex(/^[0-9]{9}$/, 'Ingresa exactamente nueve dígitos.');
+const phone = z.string().regex(/^9[0-9]{8}$/, 'Ingresa un celular peruano válido de 9 dígitos que inicie con 9.');
 const profileSchema = profileExtrasSchema.extend({name:text(3,100),phone,district:text(3,100),bio:text(10,1500).optional(),experience_years:z.number().int().min(0).max(60).optional(),category_ids:z.array(z.number().int().positive()).min(1).max(6).optional()});
 
 export function computeRecognitionLevel({ approvedCredentials, rating, reviewCount }) {
@@ -112,7 +112,35 @@ export function createApp(pool,{origins=(process.env.FRONTEND_ORIGINS||'http://l
  app.put('/api/me',auth(),async(req,res)=>{const d=profileSchema.parse(req.body);const cn=await pool.getConnection();try{await cn.beginTransaction();const [[phoneOwner]]=await cn.execute('SELECT id,email_verified FROM users WHERE phone=? AND id<>? FOR UPDATE',[d.phone,req.user.id]);if(phoneOwner){if(Number(phoneOwner.email_verified)===1)throw new ApiError(409,'Este número de celular ya está registrado en otra cuenta.','phone');await cn.execute('DELETE FROM users WHERE id=? AND email_verified=0',[phoneOwner.id]);}await cn.execute('UPDATE users SET name=?,phone=?,district=? WHERE id=?',[d.name,d.phone,d.district,req.user.id]);if(req.user.role==='professional'&&d.bio!==undefined&&d.experience_years!==undefined)await cn.execute('UPDATE professional_profiles SET bio=?,experience_years=? WHERE user_id=?',[d.bio,d.experience_years,req.user.id]);if(req.user.role==='professional'&&d.category_ids!==undefined){const uniqueIds=[...new Set(d.category_ids)];const [validCats]=await cn.query('SELECT id FROM categories WHERE enabled=1 AND id IN (?)',[uniqueIds]);if(validCats.length!==uniqueIds.length)throw new ApiError(422,'Selecciona especialidades válidas.','category_ids');await cn.execute('DELETE FROM professional_categories WHERE professional_id=?',[req.user.id]);for(const catId of uniqueIds)await cn.execute('INSERT INTO professional_categories(professional_id,category_id) VALUES(?,?)',[req.user.id,catId]);}await saveProfileExtras(cn,req.user,d,ApiError);await cn.commit();}catch(e){await cn.rollback();if(e.code==='ER_DUP_ENTRY')throw new ApiError(409,'Este número de celular ya está registrado en otra cuenta.','phone');throw e;}finally{cn.release();}res.json({message:'Tu perfil se actualizó correctamente.'});});
  app.patch('/api/me/availability',auth('professional'),async(req,res)=>{const d=z.object({available:z.boolean()}).parse(req.body);await pool.execute('UPDATE professional_profiles SET available=? WHERE user_id=?',[d.available,req.user.id]);res.json(d);});
  const requestStatusFilter=z.enum(['all','pending','accepted','rejected','cancelled','completed','quoted','contracted','en_route','arrived','in_progress','awaiting_confirmation']).default('all');
- app.get('/api/requests',auth(),async(req,res)=>{const page=z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);const limit=z.coerce.number().int().min(1).max(100).default(20).parse(req.query.limit);const status=requestStatusFilter.parse(req.query.status||'all');const field=req.user.role==='client'?'client_id':'professional_id';const [grouped]=await pool.execute(`SELECT status,COUNT(*) total FROM requests WHERE ${field}=? GROUP BY status`,[req.user.id]);const counts=Object.fromEntries(grouped.map(row=>[row.status,Number(row.total)]));const totalAll=grouped.reduce((sum,row)=>sum+Number(row.total),0);const where=status==='all'?`r.${field}=?`:`r.${field}=? AND r.status=?`;const args=status==='all'?[req.user.id]:[req.user.id,status];const total=status==='all'?totalAll:(counts[status]||0);const [requests]=await pool.execute(`${requestSelect} WHERE ${where} ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?`,[...args,limit,(page-1)*limit]);res.json({requests,page,limit,total,hasNext:(page-1)*limit+requests.length<total,totalAll,counts});});
+ app.get('/api/requests',auth(),async(req,res)=>{
+  const page=z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
+  const limit=z.coerce.number().int().min(1).max(100).default(20).parse(req.query.limit);
+  const status=requestStatusFilter.parse(req.query.status||'all');
+  const q=z.string().trim().max(100).parse(req.query.q||'');
+  const field=req.user.role==='client'?'client_id':'professional_id';
+  const [grouped]=await pool.execute(`SELECT status,COUNT(*) total FROM requests WHERE ${field}=? GROUP BY status`,[req.user.id]);
+  const counts=Object.fromEntries(grouped.map(row=>[row.status,Number(row.total)]));
+  const totalAll=grouped.reduce((sum,row)=>sum+Number(row.total),0);
+  let where=status==='all'?`r.${field}=?`:`r.${field}=? AND r.status=?`;
+  const args=status==='all'?[req.user.id]:[req.user.id,status];
+  if(q){
+   if(/^HP-0*\d+$/i.test(q)){
+    where+=' AND r.id=?';
+    args.push(Number(q.slice(3)));
+   }else{
+    const term='%'+q.replace(/[!%_]/g,'!$&')+'%';
+    where+=" AND (CAST(r.id AS CHAR) LIKE ? ESCAPE '!' OR u.name LIKE ? ESCAPE '!' OR p.name LIKE ? ESCAPE '!' OR c.name LIKE ? ESCAPE '!')";
+    args.push(term,term,term,term);
+   }
+  }
+  let total=status==='all'?totalAll:(counts[status]||0);
+  if(q){
+   const [[countRow]]=await pool.execute(`SELECT COUNT(*) total FROM requests r JOIN categories c ON c.id=r.category_id JOIN users u ON u.id=r.client_id JOIN users p ON p.id=r.professional_id WHERE ${where}`,args);
+   total=Number(countRow.total);
+  }
+  const [requests]=await pool.execute(`${requestSelect} WHERE ${where} ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?`,[...args,limit,(page-1)*limit]);
+  res.json({requests,page,limit,total,hasNext:(page-1)*limit+requests.length<total,totalAll,counts});
+ });
  async function owned(req){const [[r]]=await pool.execute(`${requestSelect} WHERE r.id=?`,[id(req.params.id)]);if(!r||(r.client_id!==req.user.id&&r.professional_id!==req.user.id))throw new ApiError(404,'No encontramos esta solicitud en tu cuenta.');return r;}
  app.get('/api/requests/:id',auth(),async(req,res)=>{const r=await owned(req);const [events]=await pool.execute('SELECT e.id,e.status,e.note,e.created_at,u.name actor_name FROM request_events e JOIN users u ON u.id=e.actor_id WHERE e.request_id=? ORDER BY e.id',[r.id]);const [attachments]=await pool.execute('SELECT id,filename,mime_type FROM request_attachments WHERE request_id=?',[r.id]);res.json({request:{...await requestExtras(pool,r),events,attachments}});});
  app.get('/api/requests/:id/attachments/:attachmentId',auth(),async(req,res)=>{const r=await owned(req);const [[a]]=await pool.execute('SELECT mime_type,data FROM request_attachments WHERE request_id=? AND id=?',[r.id,id(req.params.attachmentId)]);if(!a)throw new ApiError(404,'Archivo no encontrado.');res.type(a.mime_type).send(a.data);});

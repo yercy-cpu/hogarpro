@@ -16,6 +16,25 @@ export interface HomeData {
 
 export const homeSessionCookie = 'hogarpro_session';
 
+export async function loadSession(sessionToken?: string): Promise<{ user: User | null } | undefined> {
+  if (!sessionToken || !/^[a-f0-9]{64}$/.test(sessionToken)) {
+    return { user: null };
+  }
+  const origin = process.env.HOGARPRO_API_ORIGIN || 'http://127.0.0.1:3001';
+  try {
+    const response = await fetch(new URL('/api/auth/me', origin), {
+      signal: AbortSignal.timeout(1200),
+      redirect: 'error',
+      headers: { Cookie: homeSessionCookie + '=' + sessionToken },
+    });
+    if (!response.ok) return undefined;
+    const data = await response.json() as { user: User | null };
+    return { user: data.user ?? null };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function loadHomeData(sessionToken?: string): Promise<HomeData> {
   const origin = process.env.HOGARPRO_API_ORIGIN || 'http://127.0.0.1:3001';
   const signal = AbortSignal.timeout(900);

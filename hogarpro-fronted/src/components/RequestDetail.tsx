@@ -59,12 +59,12 @@ export function RequestDetail({ user }: { user: User }) {
       <header className="request-detail-header">
         <Breadcrumbs
           items={[
-            { label: t('nav.home'), href: professional ? '/panel-profesional' : '/' },
+            { label: t(professional ? 'nav.panel' : 'nav.home'), href: professional ? '/panel-profesional' : '/' },
             { label: t('nav.myRequests'), href: '/mis-solicitudes' },
             { label: reference },
           ]}
         />
-        <a className="text-link request-back" href="/mis-solicitudes">{tx('Volver a solicitudes')}</a>
+        <a className="btn btn-outline btn-sm request-back" href="/mis-solicitudes">← {tx('Volver a solicitudes')}</a>
         <div className="request-detail-heading">
           <div>
             <p className="request-reference">{tx('Solicitud {0}', { 0: reference })}</p>
@@ -80,7 +80,7 @@ export function RequestDetail({ user }: { user: User }) {
           <p>{tx('Creada: {0}', { 0: dateTime(request.created_at, language) })}{request.updated_at && (
             <span>{tx('Última actualización')}{': '}{dateTime(request.updated_at, language)}</span>
           )}</p>
-          <Button className="request-refresh" variant="quiet" aria-disabled={item.loading}
+          <Button className="btn-sm request-refresh" variant="outline" aria-disabled={item.loading}
             onClick={() => { if (!item.loading) item.retry(); }}>
             {tx(item.loading ? 'Actualizando estado…' : 'Actualizar estado')}
           </Button>

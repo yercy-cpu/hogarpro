@@ -1,21 +1,23 @@
+import {useState} from 'react';
 import {useQuery, useResource} from '../lib/hooks';
-import {dateTime, statuses, type RequestStatus} from '../lib/api';
+import {api, dateTime, statuses, type RequestStatus} from '../lib/api';
 import '../styles/admin.css';
 import {formatMoney} from '../i18n/format';
 import {useI18n} from '../i18n/I18n';
-import {Badge, Breadcrumbs, Button, Empty, ErrorBox, PartialStateBanner, Skeleton} from './UI';
+import {Badge, Breadcrumbs, Button, Empty, ErrorBox, PartialStateBanner, Skeleton, StatusBadge} from './UI';
 import AdminIncidents from './Incidents';
 import AdminCredentials from './Credentials';
 import CategoryEditor from './AdminCategories';
+import AdminRequestDetail from './AdminRequestDetail';
 
 const sections = {overview:'Resumen',users:'Usuarios',categories:'Categorías',requests:'Solicitudes',quotes:'Cotizaciones',incidents:'Incidencias',credentials:'Documentos'} as const;
 type Section = keyof typeof sections;
 type Listing = Exclude<Section,'overview'|'incidents'|'credentials'>;
 type Row = Record<string,string|number|null> & {id:number};
 const columns:Record<Listing,readonly [string,string][]> = {
- users:[['name','Nombre'],['email','Correo'],['phone','Celular'],['role','Rol'],['district','Distrito y ciudad'],['email_verified','Verificación'],['available','Disponibilidad']],
+ users:[['name','Nombre'],['email','Correo'],['phone','Celular'],['role','Rol'],['district','Distrito y ciudad'],['email_verified','Verificación'],['available','Disponibilidad'],['actions','Acciones']],
  categories:[['name','Categoría'],['description','Descripción'],['professionals','Profesionales'],['enabled','Estado'],['edit','Editar categoría']],
- requests:[['id','Solicitud'],['category','Categoría'],['status','Estado'],['created_at','Fecha de registro'],['booking_start','Horario confirmado']],
+ requests:[['id','Solicitud'],['category','Categoría'],['client_name','Cliente'],['professional_name','Profesional'],['status','Estado'],['created_at','Fecha de registro'],['booking_start','Horario confirmado']],
  quotes:[['id','Cotización'],['request_id','Solicitud'],['category','Categoría'],['status','Estado'],['amount','Importe cotizado'],['starts_at','Horario propuesto']],
 };
 const quoteStates:Record<string,string> = {pending:'Pendiente de respuesta',accepted:'Aceptada',rejected:'Rechazada',superseded:'Reemplazada'};
@@ -26,11 +28,12 @@ const filters:Record<Listing,Record<string,string>>={
  quotes:quoteStates,
 };
 const reference=(id:number|string)=>`HP-${String(id).padStart(4,'0')}`;
-function listUrl(section:Listing,filter='',q='',page=1,period:Period='all'){
+function listUrl(section:Listing,filter='',q='',page=1,period:Period='all',sort:'newest'|'oldest'='newest'){
  const params=new URLSearchParams();
  if(filter)params.set('filter',filter);
  if(q)params.set('q',q);
  if(section==='requests'&&period!=='all')params.set('period',period);
+ if(section==='requests'&&sort!=='newest')params.set('sort',sort);
  if(page>1)params.set('page',String(page));
  return '/admin/'+section+(params.size?'?'+params:'');
 }
@@ -51,15 +54,20 @@ function AdminNavigation({section}:{section:Section}){
  </nav>;
 }
 
-export default function AdminPanel({section}:{section:Section}) {
+export default function AdminPanel({section,requestCode}:{section:Section;requestCode?:string}) {
  const {t,tx}=useI18n();
+ const breadcrumbs=[
+  {label:t('nav.home'),href:'/'},
+  {label:tx('Panel de administración'),href:section==='overview'&&!requestCode?undefined:'/admin'},
+  ...(section!=='overview'?[{label:tx(sections[section]),href:requestCode?'/admin/'+section:undefined}]:[]),
+  ...(requestCode?[{label:requestCode}]:[]),
+ ];
  return <div className="admin-panel admin-shell">
   <aside className="card admin-sidebar"><AdminNavigation section={section}/></aside>
   <div className="admin-content">
-   <Breadcrumbs items={[{label:t('nav.home'),href:'/'},{label:tx('Panel de administración'),href:'/admin'},...(section!=='overview'?[{label:tx(sections[section])}]:[])]} />
-   <div className="page-head"><h1>{tx('Panel de administración')}</h1></div>
-   <details className="card admin-mobile-sidebar"><summary>{tx('Secciones de administración')} · {tx(sections[section])}</summary><AdminNavigation section={section}/></details>
-   {section==='overview'?<Overview/>:section==='incidents'?<AdminIncidents/>:section==='credentials'?<AdminCredentials/>:<Directory key={section} section={section}/>}
+   <Breadcrumbs items={breadcrumbs} />
+   <div className="page-head"><h1>{requestCode?tx('Solicitud {0}',{0:requestCode}):tx(sections[section])}</h1></div>
+   {section==='requests'&&requestCode?<AdminRequestDetail code={requestCode}/>:section==='overview'?<Overview/>:section==='incidents'?<AdminIncidents/>:section==='credentials'?<AdminCredentials/>:<Directory key={section} section={section}/>}
   </div>
  </div>;
 }
@@ -69,7 +77,7 @@ type Period = keyof typeof periods;
 type Point = {date:string;total:number};
 type Statistics = {
  totals:{requests:number;completed:number;cancelled:number};
- available:number;unresolvedIncidents:number;today:string;
+ available:number;unresolvedIncidents:number;pendingCredentials?:number;today:string;
  states:{status:RequestStatus;total:number}[];
  categories:{name:string;total:number}[];
  series:Point[];
@@ -100,7 +108,7 @@ function StatisticsDashboard({period}:{period:Period}) {
  return <>
   <div className="admin-stats-heading">
    <h2>{tx('Resumen de la plataforma')}</h2>
-   <form action="/admin" className="admin-period-form"><PeriodSelect period={period}/><Button type="submit" variant="outline">{tx('Aplicar')}</Button></form>
+   <form action="/admin" className="admin-period-form"><PeriodSelect period={period}/><Button type="submit">{tx('Filtrar')}</Button></form>
   </div>
   {result.partial&&<PartialStateBanner loading={result.loading} onRefresh={result.retry}/>}
   {result.loading?<Skeleton variant="cards" count={3}/>:result.error?<ErrorBox message={result.error.message} retry={result.retry}/>:stats&&totals&&<>
@@ -116,7 +124,7 @@ function StatisticsDashboard({period}:{period:Period}) {
      <strong>{tx('Incidencias sin resolver')} · {number.format(stats.unresolvedIncidents)}</strong>
      <div><a className="text-link" href="/admin/incidents?filter=open">{tx('Incidencias abiertas')}</a><a className="text-link" href="/admin/incidents?filter=reviewing">{tx('En revisión')}</a></div>
     </div>
-    <a className="card admin-incident-shortcut" href="/admin/credentials?filter=pending"><strong>{tx('Documentos pendientes')}</strong><span aria-hidden="true">→</span></a>
+    <a className="card admin-incident-shortcut" href="/admin/credentials?filter=pending"><strong>{tx('Documentos pendientes')} · {number.format(stats.pendingCredentials??0)}</strong><span aria-hidden="true">→</span></a>
    </div>
    <div className="admin-charts-row">
     <section className="card admin-chart-card">
@@ -153,7 +161,7 @@ function StatisticsDashboard({period}:{period:Period}) {
    <section className="card admin-chart-card admin-activity">
     <h2>{tx('Actividad reciente')}</h2><p className="section-description">{tx('Último cambio por solicitud del periodo')}</p>
     {stats.activity.length?<ul>{stats.activity.map(item=><li key={item.id}>
-     <a className="text-link" href={listUrl('requests','',reference(item.request_id),1,period)}>{reference(item.request_id)} · {tx(item.category)}</a>
+     <a className="text-link" href={`/admin/requests/${reference(item.request_id)}`}>{reference(item.request_id)} · {tx(item.category)}</a>
      <div><Badge status={item.status}/><small>{dateTime(item.created_at,language)}</small></div>
     </li>)}</ul>:<p>{tx('Aún no hay actividad registrada.')}</p>}
    </section>
@@ -210,38 +218,62 @@ function Directory({section}:{section:Listing}) {
  const filter=Object.hasOwn(choices,requested)?requested:'';
  const query=(params.get('q')||'').trim().slice(0,100);
  const period=parsePeriod(params.get('period'));
+ const sort=params.get('sort')==='oldest'?'oldest':'newest';
  const number=Number(params.get('page')||1);
  const page=Number.isInteger(number)&&number>=1&&number<=10000?number:1;
  return <section>
-  <h2 className="admin-list-title">{tx(sections[section])}</h2>
   <form className="card admin-search" action={listUrl(section)} method="get">
-   <label className="field admin-query">{tx(section==='users'?'Nombre, correo, celular o zona':section==='categories'?'Nombre de categoría':'Categoría o número de solicitud')}
+   <label className="field admin-query">{tx(section==='users'?'Nombre, correo, celular o zona':section==='categories'?'Nombre de categoría':section==='quotes'?'Categoría, cotización o solicitud (HP-xxxx)':'Categoría, persona o solicitud (HP-xxxx)')}
     <input type="search" name="q" maxLength={100} defaultValue={query}/></label>
    {Object.keys(choices).length>0&&<label className="field">{tx(section==='users'?'Rol y disponibilidad':'Estado')}
     <select name="filter" defaultValue={filter}><option value="">{tx('Todos')}</option>
      {Object.entries(choices).map(([value,label])=><option value={value} key={value}>{tx(label)}</option>)}
     </select>
    </label>}
-   {section==='requests'&&<PeriodSelect period={period}/>}
-   <Button type="submit">{tx('Buscar')}</Button>
-   {(query||filter)&&<a className="btn btn-quiet" href={listUrl(section)}>{tx('Limpiar búsqueda')}</a>}
+   {section==='requests'&&<><PeriodSelect period={period}/><label className="field">{tx('Ordenar por')}<select name="sort" defaultValue={sort}><option value="newest">{tx('Más recientes primero')}</option><option value="oldest">{tx('Más antiguas primero')}</option></select></label></>}
+   <Button type="submit">{tx('Filtrar')}</Button>
+   {(query||filter||(section==='requests'&&(period!=='all'||sort!=='newest')))&&<a className="btn btn-quiet" href={listUrl(section)}>{tx('Limpiar búsqueda')}</a>}
   </form>
-  <Results section={section} query={query} filter={filter} page={page} period={period}/>
+  <Results section={section} query={query} filter={filter} page={page} period={period} sort={sort}/>
  </section>;
 }
 
-function Results({section,query,filter,page,period}:{section:Listing;query:string;filter:string;page:number;period:Period}) {
+function Results({section,query,filter,page,period,sort}:{section:Listing;query:string;filter:string;page:number;period:Period;sort:'newest'|'oldest'}) {
  const {tx,language}=useI18n();
- const data=useResource<{rows:Row[];hasNext:boolean;total:number}>(listUrl(section,filter,query,page,period));
+ const [togglingUserId,setTogglingUserId]=useState<number|null>(null);
+ const [userActionError,setUserActionError]=useState('');
+ const data=useResource<{rows:Row[];hasNext:boolean;total:number}>(listUrl(section,filter,query,page,period,sort));
  if(data.loading)return <Skeleton variant="table" count={6}/>;
  if(data.error)return <ErrorBox message={data.error.message} retry={data.retry}/>;
  if(!data.data)return null;
+ async function toggleAvailability(userId:number,available:boolean){
+  setTogglingUserId(userId);
+  setUserActionError('');
+  try{
+   await api(`/admin/users/${userId}/availability`,{method:'PATCH',body:{available}});
+   data.retry();
+  }catch(problem){
+   setUserActionError((problem as Error).message);
+  }finally{
+   setTogglingUserId(null);
+  }
+ }
  function cell(row:Row,key:string){
   if(key==='edit')return <CategoryEditor key={JSON.stringify(row)} category={{id:row.id,name:String(row.name),description:String(row.description),enabled:Boolean(row.enabled)}} onSaved={data.retry}/>;
+  if(key==='actions'){
+   if(row.role==='professional'){
+    const isAvailable=Boolean(Number(row.available));
+    return <div className="admin-row-actions">
+     <a className="text-link" href={`/profesional?id=${row.id}`}>{tx('Ver perfil')}</a>
+     <Button type="button" variant="outline" disabled={togglingUserId===row.id} onClick={()=>void toggleAvailability(row.id,!isAvailable)}>{tx(isAvailable?'Pausar':'Activar')}</Button>
+    </div>;
+   }
+   return <a className="text-link" href={listUrl('requests','',String(row.name))}>{tx('Ver solicitudes')}</a>;
+  }
   const value=row[key];
-  if(key==='enabled')return tx(Number(value)?'Habilitada':'Deshabilitada');
+  if(key==='enabled'){const on=Boolean(Number(value));return <StatusBadge tone={on?'success':'danger'} icon={on?'accepted':'cancelled'} label={on?'Habilitada':'Deshabilitada'}/>;}
   if(value===null||value===undefined)return '—';
-  if(key==='email')return <span className="admin-email">{String(value)}</span>;
+  if(key==='email')return <span className="admin-email" title={String(value)}>{String(value)}</span>;
   if(key==='phone'){
    const digits=String(value).trim();
    const formatted=/^\d{9}$/.test(digits)?digits.replace(/^(\d{3})(\d{3})(\d{3})$/,'$1 $2 $3'):digits;
@@ -249,29 +281,34 @@ function Results({section,query,filter,page,period}:{section:Listing;query:strin
   }
   if(key==='email_verified'){
    const verified=Number(value)===1;
-   return <span className={'admin-verify-pill '+(verified?'is-verified':'is-pending')}>{tx(verified?'Verificado':'Pendiente')}</span>;
+   return <StatusBadge tone={verified?'success':'warning'} icon={verified?'accepted':'pending'} label={verified?'Verificado':'Pendiente'}/>;
   }
   if(key==='role')return tx(value==='client'?'Cliente':'Profesional');
   if(key==='available')return tx(Number(value)?'Disponible':'No disponible');
-  if(key==='status')return section==='requests'?<Badge status={value as RequestStatus}/>:tx(quoteStates[String(value)]||String(value));
+  if(key==='status'){if(section==='requests')return <Badge status={value as RequestStatus}/>;const s=String(value);return <StatusBadge tone={s==='accepted'?'success':s==='rejected'?'danger':s==='superseded'?'neutral':'warning'} icon={s==='accepted'?'accepted':s==='rejected'?'rejected':s==='superseded'?'cancelled':'pending'} label={quoteStates[s]||s}/>;}
   if(key==='amount')return formatMoney(Number(value),language);
   if(['created_at','booking_start','starts_at'].includes(key)){
    const date=String(value);
    return dateTime(key==='created_at'?date:date.replace(' ','T')+'-05:00',language);
   }
-  if(key==='request_id')return <a className="text-link" href={listUrl('requests','',reference(value))}>{reference(value)}</a>;
-  return section==='requests'&&key==='id'?reference(value):value;
+  if(key==='request_id')return <a className="text-link" href={`/admin/requests/${reference(value)}`}>{reference(value)}</a>;
+  if(section==='requests'&&key==='id')return <a className="text-link" href={`/admin/requests/${reference(value)}`}>{reference(value)}</a>;
+  return value;
  }
  const {rows,hasNext,total}=data.data;
+ const totalPages=Math.max(1,Math.ceil(total/25));
  return <>
   {data.partial&&<PartialStateBanner loading={data.loading} onRefresh={data.retry}/>}
+  {userActionError&&<ErrorBox message={userActionError}/>}
   {section==='categories'&&<CategoryEditor onSaved={data.retry}/>}
+  {section==='quotes'&&<p className="section-description">{tx('Reemplazada: cotización anterior sustituida al enviar una nueva propuesta o al cancelar/rechazar la solicitud.')}</p>}
   <p className="admin-results-count" role="status">{total===1?tx('1 registro'):tx('{0} registros',{0:total})}</p>
   {rows.length?<>{section==='requests'&&<ul className="admin-request-list" aria-label={tx('Solicitudes')}>
    {rows.map(row=><li className="card" key={row.id}>
     <div><strong>{cell(row,'id')}</strong>{cell(row,'status')}</div>
+    <p>{tx('Cliente')}: {row.client_name} · {tx('Profesional')}: {row.professional_name}</p>
     <p>{tx('Fecha de registro')} · {cell(row,'created_at')}</p>
-    <details><summary>{tx('Datos de la solicitud')}</summary><p>{tx('Categoría')} · {cell(row,'category')}</p><p>{tx('Horario confirmado')} · {cell(row,'booking_start')}</p></details>
+    <details><summary>{tx('Datos de la solicitud')}</summary><p>{tx('Categoría')} · {cell(row,'category')}</p><p>{tx('Horario confirmado')} · {cell(row,'booking_start')}</p><p><a className="text-link" href={`/admin/requests/${reference(row.id)}`}>{tx('Ver detalle de solicitud')}</a></p></details>
    </li>)}
   </ul>}<div className={'card admin-table '+(section==='requests'?'admin-requests-table':'')} role="region" tabIndex={0} aria-label={tx(sections[section])}>
    <table><thead><tr>{columns[section].map(([key,label])=><th scope="col" key={key}>{tx(label)}</th>)}</tr></thead>
@@ -282,9 +319,9 @@ function Results({section,query,filter,page,period}:{section:Listing;query:strin
    {tx(query||filter?'Cambia la búsqueda o quita el filtro para ver más registros.':'Los registros aparecerán aquí cuando estén disponibles.')}
   </Empty>}
   {(page>1||hasNext)&&<div className="admin-pagination">
-   {page>1&&<a className="btn btn-outline" href={listUrl(section,filter,query,page-1,period)}>{tx('Anterior')}</a>}
-   <span>{tx('Página {0}',{0:page})}</span>
-   {hasNext&&page<10000&&<a className="btn btn-outline" href={listUrl(section,filter,query,page+1,period)}>{tx('Siguiente')}</a>}
+   {page>1&&<a className="btn btn-outline" href={listUrl(section,filter,query,page-1,period,sort)}>{tx('Anterior')}</a>}
+   <span>{tx('Página {0} de {1}',{0:page,1:totalPages})}</span>
+   {hasNext&&page<10000&&<a className="btn btn-outline" href={listUrl(section,filter,query,page+1,period,sort)}>{tx('Siguiente')}</a>}
   </div>}
  </>;
 }

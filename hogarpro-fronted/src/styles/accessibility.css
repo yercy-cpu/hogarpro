@@ -103,7 +103,6 @@ html[data-contrast=high] .accessibility-toggle[aria-pressed=true] { text-decorat
   font-weight: 600;
 }
 .catalog-filter-panel .catalog-filters { padding-top: 16px; }
-.catalog-filter-panel .catalog-filters > .btn-primary { grid-column: 1 / -1; justify-self: end; }
 .result-count { margin-block: 16px; }
 .request-filters { margin-block: 0 20px; align-items: center; }
 .request-state-select { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }

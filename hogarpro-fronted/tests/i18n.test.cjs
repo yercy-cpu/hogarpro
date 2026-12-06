@@ -42,3 +42,20 @@ test('Quechua labels, validation, status and searches use the Quechua dictionary
  assert.equal(vm.runInContext("serviceSearchQuery('kanchay')",context),'Electricidad');
  assert.match(vm.runInContext("formatMoney(1250.5,'qu')",context),/S\/.*1,250\.50/);
 });
+test('status history system notes and accessibility labels are translated in English and Quechua',()=>{
+ const historyNotes=[
+  'Profesional en camino al domicilio.',
+  'Profesional llegó al domicilio.',
+  'Trabajo iniciado.',
+  'Trabajo finalizado; esperando confirmación del cliente.',
+  'El cliente confirmó la finalización del servicio.',
+ ];
+ for(const note of historyNotes){
+  const enText=vm.runInContext(`tx(${JSON.stringify(note)},{},'en')`,context);
+  const quText=vm.runInContext(`tx(${JSON.stringify(note)},{},'qu')`,context);
+  assert.notEqual(enText,note,`Missing EN translation for: ${note}`);
+  assert.notEqual(quText,note,`Missing QU translation for: ${note}`);
+ }
+ assert.notEqual(qu.accessibility.contrast,'Contraste');
+ assert.notEqual(qu.categories['soporte-tecnico'].name,'Técnico yanapay');
+});

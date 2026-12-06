@@ -1,16 +1,91 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import LanguageControl from '../components/LanguageControl';
 import App from '../components/App';
 import ConfirmarSolicitudMultimodal from '../components/ConfirmarSolicitudMultimodal.astro';
 import BusquedaAccesible from '../components/BusquedaAccesible.astro';
-export function getStaticPaths() {
- return ['ingresar','ingresar-admin','recuperar-contrasena','registro','verificar-correo','servicios','profesional','solicitar','mis-solicitudes','solicitud','mensajes','panel-profesional','perfil','como-funciona','agenda','admin','admin/users','admin/categories','admin/requests','admin/quotes','admin/incidents','admin/credentials'].map(ruta=>({params:{ruta}}));
+import { homeSessionCookie, loadSession } from '../lib/home-data';
+
+export const prerender = false;
+
+const KNOWN_ROUTES = new Set([
+  '/ingresar',
+  '/ingresar-admin',
+  '/recuperar-contrasena',
+  '/registro',
+  '/verificar-correo',
+  '/servicios',
+  '/profesional',
+  '/solicitar',
+  '/mis-solicitudes',
+  '/solicitud',
+  '/mensajes',
+  '/panel-profesional',
+  '/perfil',
+  '/como-funciona',
+  '/agenda',
+  '/admin',
+  '/admin/users',
+  '/admin/categories',
+  '/admin/requests',
+  '/admin/quotes',
+  '/admin/incidents',
+  '/admin/credentials',
+]);
+const ADMIN_REQUEST_RE = /^\/admin\/requests\/(?:HP-)?0*\d{1,10}$/i;
+
+const rawPath = '/' + (Astro.params.ruta || '');
+const path = rawPath.replace(/\/$/, '') || '/';
+const isAdminRequestDetail = ADMIN_REQUEST_RE.test(path);
+const isKnown = KNOWN_ROUTES.has(path) || isAdminRequestDetail;
+
+if (!isKnown) {
+  Astro.response.status = 404;
 }
-const path = '/' + Astro.params.ruta;
+
 const includeAdmin = path === '/admin' || path.startsWith('/admin/');
 const includeTracking = path === '/solicitar' || path === '/solicitud';
-const includeDashboard = path === '/panel-profesional' || path === '/solicitud';
+const includeDashboard = path === '/panel-profesional' || path === '/solicitud' || isAdminRequestDetail;
+const isPrivate =
+  includeAdmin ||
+  ['/solicitar', '/mis-solicitudes', '/solicitud', '/mensajes', '/panel-profesional', '/perfil', '/agenda'].includes(path);
+
+if (isPrivate) {
+  Astro.response.headers.set('Cache-Control', 'private, no-store');
+}
+
+const sessionToken = Astro.cookies.get(homeSessionCookie)?.value;
+const initialSession = isKnown && isPrivate ? await loadSession(sessionToken) : undefined;
 ---
-<BaseLayout includeAdmin={includeAdmin} includeDashboard={includeDashboard} includeTracking={includeTracking}>
-  <App client:load initialPath={path}>{path === '/servicios' ? <BusquedaAccesible /> : <ConfirmarSolicitudMultimodal />}</App>
-</BaseLayout>
+{isKnown ? (
+  <BaseLayout includeAdmin={includeAdmin} includeDashboard={includeDashboard} includeTracking={includeTracking}>
+    <App client:load initialPath={path} initialSession={initialSession}>
+      {path === '/servicios' ? <BusquedaAccesible /> : <ConfirmarSolicitudMultimodal />}
+    </App>
+  </BaseLayout>
+) : (
+  <BaseLayout title="Página no encontrada · HogarPro">
+    <LanguageControl client:load />
+    <main id="contenido" tabindex="-1" class="container page flex items-center justify-center">
+      <article class="card recovery-card w-full max-w-xl p-8 grid gap-6 text-left">
+        <div class="flex items-center gap-4">
+          <span class="empty-symbol" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </span>
+          <div>
+            <p class="eyebrow mb-1">404</p>
+            <h1 class="text-3xl font-bold"><span data-i18n="No encontramos esta página">No encontramos esta página</span></h1>
+          </div>
+        </div>
+        <p class="text-muted"><span data-i18n="Es posible que el enlace haya cambiado o que la dirección tenga un error.">Es posible que el enlace haya cambiado o que la dirección tenga un error.</span></p>
+        <div class="flex flex-wrap gap-3">
+          <a class="btn btn-primary" href="/"><span data-i18n="Volver al inicio">Volver al inicio</span></a>
+          <a class="btn btn-outline" href="/servicios"><span data-i18n="Explorar servicios">Explorar servicios</span></a>
+        </div>
+      </article>
+    </main>
+  </BaseLayout>
+)}

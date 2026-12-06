@@ -3,7 +3,7 @@ import type { RequestStatus } from '../lib/api';
 
 export default function StatusIcon({status}:{status:RequestStatus|FeedbackState|'info'}) {
   const paths: Record<string,string> = {
-    quoted:'M8 8h8M8 12h8M8 16h4',contracted:'m7 12 3 3 7-7',en_route:'M6 13h12m-8-4 4 4-4 4',arrived:'M8 16V9l4-3 4 3v7Z',in_progress:'m8 16 8-8m-9 1 3 3m4 2 3 3',awaiting_confirmation:'M12 7v5l3 2',
+    quoted:'M8 8h8M8 12h8M8 16h4',contracted:'m7 12 3 3 7-7',en_route:'M6 13h12m-8-4 4 4-4 4',arrived:'M8 16V9l4-3 4 3v7Z',in_progress:'M10 8.5 16 12l-6 3.5V8.5Z',awaiting_confirmation:'M12 7v5l3 2',
     pending:'M12 7v5l3 2', progress:'M12 7v5l3 2',
     accepted:'m7 12 3 3 7-7', success:'m7 12 3 3 7-7',
     completed:'m5 12 3 3 5-5m0 5 6-6',

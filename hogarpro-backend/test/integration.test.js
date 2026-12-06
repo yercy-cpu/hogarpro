@@ -16,20 +16,28 @@ async function pending(role,email,category_id){const r=await call('/auth/registe
 const verify=(cookie,code)=>call('/auth/verification/verify',{method:'POST',cookie,body:{code}});
 const resend=cookie=>call('/auth/verification/resend',{method:'POST',cookie});
 async function register(role,email,category_id){const r=await pending(role,email,category_id);assert.match(delivered.get(email),/^\d{6}$/);assert.equal((await call('/requests',{cookie:r.cookie})).status,401);const verified=await verify(r.cookie,delivered.get(email));assert.equal(verified.status,200,JSON.stringify(verified.data));assert.equal(verified.data.user.role,role);return verified;}
-before(async()=>{assert.match(DB,/^hogarpro_test(?:_[a-zA-Z0-9]+)?$/);await initialize(DB);pool=makePool(DB);server=createApp(pool,{verification:{secret:randomBytes(32).toString('hex'),send:async(email,code)=>{if(failures.delete(email))throw new Error('SMTP simulado');delivered.set(email,code);}},passwordReset:{secret:randomBytes(32).toString('hex'),send:async(payload)=>{resetDelivered.set(payload.to,payload.code);}}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base=`http://127.0.0.1:${server.address().port}/api`;const c=await call('/categories');gas=c.data.categories.find(c=>c.slug==='gasfiteria').id;electric=c.data.categories.find(c=>c.slug==='electricidad').id;client=await register('client',`cliente-${suffix}@example.test`);pro=await register('professional',`pro-${suffix}@example.test`,gas);other=await register('client',`otro-${suffix}@example.test`);});
-after(async()=>{if(pool&&created.length){await pool.query('DELETE FROM professional_credentials WHERE professional_id IN (?)',[created]);await pool.query('DELETE FROM requests WHERE client_id IN (?)',[created]);await pool.query('DELETE FROM users WHERE id IN (?)',[created]);}if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();});
+async function cleanupUsers(ids){
+ if(!pool||!ids.length)return;
+ await pool.query('DELETE e FROM service_incident_events e JOIN service_incidents i ON i.id=e.incident_id WHERE i.reporter_id IN (?) OR i.request_id IN (SELECT id FROM requests WHERE client_id IN (?) OR professional_id IN (?)) OR e.actor_id IN (?)',[ids,ids,ids,ids]);
+ await pool.query('DELETE FROM service_incidents WHERE reporter_id IN (?) OR request_id IN (SELECT id FROM requests WHERE client_id IN (?) OR professional_id IN (?))',[ids,ids,ids]);
+ await pool.query('DELETE FROM professional_credentials WHERE professional_id IN (?)',[ids]);
+ await pool.query('DELETE FROM requests WHERE client_id IN (?) OR professional_id IN (?)',[ids,ids]);
+ await pool.query('DELETE FROM users WHERE id IN (?)',[ids]);
+}
+before(async()=>{assert.match(DB,/^hogarpro_test(?:_[a-zA-Z0-9]+)?$/);await initialize(DB);pool=makePool(DB);const [stale]=await pool.query("SELECT id FROM users WHERE email LIKE '%@example.test'");await cleanupUsers(stale.map(r=>r.id));server=createApp(pool,{verification:{secret:randomBytes(32).toString('hex'),send:async(email,code)=>{if(failures.delete(email))throw new Error('SMTP simulado');delivered.set(email,code);}},passwordReset:{secret:randomBytes(32).toString('hex'),send:async(payload)=>{resetDelivered.set(payload.to,payload.code);}}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base=`http://127.0.0.1:${server.address().port}/api`;const c=await call('/categories');gas=c.data.categories.find(c=>c.slug==='gasfiteria').id;electric=c.data.categories.find(c=>c.slug==='electricidad').id;client=await register('client',`cliente-${suffix}@example.test`);pro=await register('professional',`pro-${suffix}@example.test`,gas);other=await register('client',`otro-${suffix}@example.test`);});
+after(async()=>{try{await cleanupUsers(created);}finally{if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();}});
 test('MySQL conectado y rutas privadas protegidas',async()=>{assert.equal((await call('/health')).data.database,'connected');assert.equal((await call('/requests')).status,401);assert.equal((await call('/auth/me')).data.user,null);});
-test('Registro y perfil exigen exactamente nueve dígitos ASCII en el celular',async()=>{
- for(const phone of ['12345678','1234567890','12345a789','123 456 789','+51987654321']){
+test('Registro y perfil exigen celular peruano de 9 dígitos iniciando con 9',async()=>{
+ for(const phone of ['12345678','1234567890','12345a789','123 456 789','+51987654321','676767979','000000000','123456789']){
   for(const role of ['client','professional']){
    const body={...registration(role,`phone-${role}-${suffix}@example.test`,gas),phone};
    const response=await call('/auth/register',{method:'POST',body});
    assert.equal(response.status,422);
-   assert.equal(response.data.fields.phone,'Ingresa exactamente nueve dígitos.');
+   assert.equal(response.data.fields.phone,'Ingresa un celular peruano válido de 9 dígitos que inicie con 9.');
   }
   const profile=await call('/me',{method:'PUT',cookie:client.cookie,body:{name:'Cliente de prueba',phone,district:'Abancay'}});
   assert.equal(profile.status,422);
-  assert.equal(profile.data.fields.phone,'Ingresa exactamente nueve dígitos.');
+  assert.equal(profile.data.fields.phone,'Ingresa un celular peruano válido de 9 dígitos que inicie con 9.');
  }
 });
 test('Reenviar exige el comprobante temporal, incluso con una sesión de panel válida',async()=>{
@@ -98,6 +106,34 @@ test('Reintenta entrega fallida sin duplicar cuenta y limita intentos y emisione
  await pool.execute('UPDATE email_verifications SET sends=5,sent_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 61 SECOND) WHERE user_id=?',[r.id]);
  assert.equal((await resend(duplicate.cookie)).data.delivery,'limited');
 });
+test('Verificación permite corregir correo o cancelar un registro pendiente',async()=>{
+ const typoEmail=`typo-${suffix}@example.test`;
+ const fixedEmail=`corregido-${suffix}@example.test`;
+ const reg=await pending('client',typoEmail);
+ // Rechaza cambiar al mismo correo o al de una cuenta ya verificada
+ assert.equal((await call('/auth/verification/email',{method:'PATCH',cookie:reg.cookie,body:{email:typoEmail}})).status,422);
+ const taken=await call('/auth/verification/email',{method:'PATCH',cookie:reg.cookie,body:{email:client.data.user.email}});
+ assert.equal(taken.status,409);
+ assert.equal(taken.data.fields.email,'Este correo ya tiene una cuenta. Puedes iniciar sesión.');
+
+ // Cambiar al correo correcto emite código inmediato y permite verificar
+ const changed=await call('/auth/verification/email',{method:'PATCH',cookie:reg.cookie,body:{email:fixedEmail}});
+ assert.equal(changed.status,200);
+ assert.equal(changed.data.email,fixedEmail);
+ assert.equal(changed.data.delivery,'sent');
+ const otp=delivered.get(fixedEmail);
+ assert.match(otp,/^\d{6}$/);
+ assert.equal((await verify(reg.cookie,otp)).status,200);
+
+ // Cancelar registro pendiente elimina usuario no verificado y cierra el ticket
+ const cancelEmail=`cancelar-${suffix}@example.test`;
+ const cancelReg=await pending('client',cancelEmail);
+ const del=await call('/auth/verification',{method:'DELETE',cookie:cancelReg.cookie});
+ assert.equal(del.status,204);
+ const [[gone]]=await pool.execute('SELECT id FROM users WHERE email=?',[cancelEmail]);
+ assert.equal(gone,undefined);
+ assert.equal((await call('/auth/verification',{cookie:cancelReg.cookie})).status,401);
+});
 test('Las cuentas existentes de demostración conservan el acceso',async()=>{
  const existing=await call('/auth/login',{method:'POST',body:{email:'cliente@hogarpro.local',password:'HogarPro2026!'}});
  assert.equal(existing.status,200);
@@ -156,6 +192,9 @@ test('Cotización, contratación y finalización requieren el rol y el orden cor
  const agenda=await call('/me/agenda',{cookie:client.cookie});assert.ok(agenda.data.bookings.some(b=>b.id===rid&&b.booking_start==='2099-11-03 09:00:00'));const clientList=await call('/requests',{cookie:client.cookie});assert.equal(clientList.data.requests.find(r=>r.id===rid).booking_start,'2099-11-03 09:00:00');
  assert.equal((await call('/requests/'+rid+'/review',{method:'POST',cookie:client.cookie,body:{rating:5,comment:'Buen trabajo realizado.'}})).status,409);
  assert.equal((await call('/requests/'+rid+'/status',{method:'PATCH',cookie:pro.cookie,body:{status:'completed'}})).status,409);
+ // No permite marcar en camino ni llegada cuando la cita es muy posterior (2099-11-03)
+ assert.equal((await call('/requests/'+rid+'/status',{method:'PATCH',cookie:pro.cookie,body:{status:'en_route'}})).status,409);
+ await pool.execute('UPDATE requests SET booking_start=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), booking_end=DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), INTERVAL 1 HOUR) WHERE id=?',[rid]);
  for(const status of ['en_route','arrived','in_progress','awaiting_confirmation'])assert.equal((await call('/requests/'+rid+'/status',{method:'PATCH',cookie:pro.cookie,body:{status}})).status,200);
  assert.equal((await call('/requests/'+rid+'/status',{method:'PATCH',cookie:client.cookie,body:{status:'completed'}})).status,200);
  assert.equal((await call('/requests/'+rid+'/review',{method:'POST',cookie:pro.cookie,body:{rating:5,comment:'Buen trabajo realizado.'}})).status,403);
@@ -255,6 +294,7 @@ test('RF-05, RF-13 y RF-15 Notificaciones, chat del servicio y reseña sin comen
  const q=await call(`/requests/${reqId}/quotes`,{method:'POST',cookie:pro.cookie,body:{amount:85,scope:'Revisión completa.',conditions:'Incluye visita.',date:'2099-11-08',time:'11:00',duration:60}});
  assert.equal(q.status,201);
  assert.equal((await call(`/requests/${reqId}/quotes/${q.data.id}/respond`,{method:'POST',cookie:client.cookie,body:{accept:true}})).status,200);
+ await pool.execute('UPDATE requests SET booking_start=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), booking_end=DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), INTERVAL 1 HOUR) WHERE id=?',[reqId]);
  for(const st of ['en_route','arrived','in_progress','awaiting_confirmation'])assert.equal((await call(`/requests/${reqId}/status`,{method:'PATCH',cookie:pro.cookie,body:{status:st}})).status,200);
  assert.equal((await call(`/requests/${reqId}/status`,{method:'PATCH',cookie:client.cookie,body:{status:'completed'}})).status,200);
  const emptyReview=await call(`/requests/${reqId}/review`,{method:'POST',cookie:client.cookie,body:{rating:5}});
@@ -324,6 +364,74 @@ test('Celular único en registro/perfil y listado enriquecido de /api/admin/user
  assert.equal(unverifiedOnly.status,200);
  assert.equal(unverifiedOnly.data.rows.length,1);
  assert.equal(Number(unverifiedOnly.data.rows[0].email_verified),0);
+
+ // Detalle administrativo por código HP-xxxx e ID numérico, incluyendo cliente, profesional y cronología
+ const reqCode=`HP-${String(rid).padStart(4,'0')}`;
+ const adminDetail=await call(`/admin/requests/${reqCode}`,{cookie:adminLogin.cookie});
+ assert.equal(adminDetail.status,200);
+ assert.equal(adminDetail.data.request.id,rid);
+ assert.ok(adminDetail.data.request.client_name);
+ assert.ok(adminDetail.data.request.professional_name);
+ assert.ok(Array.isArray(adminDetail.data.quotes));
+ assert.ok(adminDetail.data.events.length>=1);
+ assert.equal((await call('/admin/requests/invalido',{cookie:adminLogin.cookie})).status,400);
+ assert.equal((await call('/admin/requests/HP-99999999',{cookie:adminLogin.cookie})).status,404);
+ assert.equal((await call(`/admin/requests/${reqCode}`,{cookie:client.cookie})).status,403);
+
+ await call('/auth/logout',{method:'POST',cookie:adminLogin.cookie});
+});
+
+test('Admin Lote 3: contador de documentos, búsqueda/ordenación y gestión de disponibilidad',async()=>{
+ const adminLogin=await call('/auth/login',{method:'POST',body:{email:`admin-test-${suffix}@example.test`,password:'AdminPrueba2026!',access:'admin'}});
+ assert.equal(adminLogin.status,200);
+
+ const overview=await call('/admin/overview?period=all',{cookie:adminLogin.cookie});
+ assert.equal(overview.status,200);
+ assert.equal(typeof overview.data.pendingCredentials,'number');
+
+ const creds=await call('/admin/credentials?filter=pending',{cookie:adminLogin.cookie});
+ assert.equal(creds.status,200);
+ assert.equal(typeof creds.data.pendingCount,'number');
+ assert.equal(typeof creds.data.total,'number');
+
+ const oldest=await call('/admin/requests?sort=oldest',{cookie:adminLogin.cookie});
+ const newest=await call('/admin/requests?sort=newest',{cookie:adminLogin.cookie});
+ assert.equal(oldest.status,200);
+ assert.equal(newest.status,200);
+ if(oldest.data.rows.length>1){
+  assert.ok(oldest.data.rows[0].created_at<=oldest.data.rows[oldest.data.rows.length-1].created_at);
+ }
+
+ const detail=await call(`/admin/requests/${rid}`,{cookie:adminLogin.cookie});
+ assert.equal(detail.status,200);
+ if(detail.data.quotes.length){
+  const qid=detail.data.quotes[0].id;
+  const byQuoteId=await call(`/admin/quotes?q=${qid}`,{cookie:adminLogin.cookie});
+  assert.equal(byQuoteId.status,200);
+  assert.ok(byQuoteId.data.rows.some(row=>row.id===qid));
+ }
+
+ const createdIncident=await call(`/requests/${rid}/incidents`,{method:'POST',cookie:client.cookie,body:{kind:'other',description:'Consulta de prueba para el listado administrativo de incidencias.'}});
+ assert.ok([201,409].includes(createdIncident.status));
+ const reqCode=`HP-${String(rid).padStart(4,'0')}`;
+ const incidents=await call(`/admin/incidents?q=${reqCode}`,{cookie:adminLogin.cookie});
+ assert.equal(incidents.status,200);
+ assert.ok(incidents.data.incidents.length>=1);
+ assert.ok(incidents.data.incidents[0].reporter_name);
+ assert.ok(incidents.data.incidents[0].client_name);
+ assert.ok(incidents.data.incidents[0].professional_name);
+ assert.equal(typeof incidents.data.total,'number');
+
+ const toggleOff=await call(`/admin/users/${pro.data.user.id}/availability`,{method:'PATCH',cookie:adminLogin.cookie,body:{available:false}});
+ assert.equal(toggleOff.status,200);
+ assert.equal(toggleOff.data.available,false);
+ const toggleOn=await call(`/admin/users/${pro.data.user.id}/availability`,{method:'PATCH',cookie:adminLogin.cookie,body:{available:true}});
+ assert.equal(toggleOn.status,200);
+ assert.equal(toggleOn.data.available,true);
+
+ const proSearch=await call(`/requests?q=${reqCode}`,{cookie:pro.cookie});
+ assert.equal(proSearch.status,200);
+ assert.ok(proSearch.data.requests.some(item=>item.id===rid));
 
  await call('/auth/logout',{method:'POST',cookie:adminLogin.cookie});
 });

@@ -8,6 +8,7 @@ const maxAttempts=5;
 const cooldown=60;
 const maxSends=5;
 const sixDigits=z.object({code:z.string().regex(/^\d{6}$/)});
+const emailSchema=z.object({email:z.string().trim().toLowerCase().email('Ingresa un correo válido.').max(190)});
 const equal=(a,b)=>a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 
 export function emailVerification(pool,{production,ApiError,session,publicUser,
@@ -93,6 +94,34 @@ export function emailVerification(pool,{production,ApiError,session,publicUser,
   app.post('/api/auth/verification/resend',async(req,res)=>{
    const user=await pending(req);
    res.json(await issue(user));
+  });
+  app.patch('/api/auth/verification/email',async(req,res)=>{
+   const user=await pending(req);
+   const {email}=emailSchema.parse(req.body);
+   if(email===user.email)throw new ApiError(422,'Ingresa un correo diferente al actual.','email');
+   await transaction(async db=>{
+    const [[current]]=await db.execute('SELECT id,email_verified FROM users WHERE id=? FOR UPDATE',[user.id]);
+    if(!current||current.email_verified)throw new ApiError(401,'Vuelve a ingresar para continuar la verificación.');
+    const [[existing]]=await db.execute('SELECT id,email_verified FROM users WHERE email=? AND id<>? FOR UPDATE',[email,user.id]);
+    if(existing){
+     if(Number(existing.email_verified)===1)throw new ApiError(409,'Este correo ya tiene una cuenta. Puedes iniciar sesión.','email');
+     await db.execute('DELETE FROM email_verifications WHERE user_id=?',[existing.id]);
+     await db.execute('DELETE FROM users WHERE id=? AND email_verified=0',[existing.id]);
+    }
+    await db.execute('UPDATE users SET email=? WHERE id=? AND email_verified=0',[email,user.id]);
+    await db.execute('DELETE FROM email_verifications WHERE user_id=?',[user.id]);
+   });
+   const delivery=await issue({...user,email});
+   res.json({email,...delivery});
+  });
+  app.delete('/api/auth/verification',async(req,res)=>{
+   const user=await pending(req);
+   await transaction(async db=>{
+    await db.execute('DELETE FROM email_verifications WHERE user_id=?',[user.id]);
+    await db.execute('DELETE FROM users WHERE id=? AND email_verified=0',[user.id]);
+   });
+   close(res);
+   res.status(204).end();
   });
   app.post('/api/auth/verification/verify',async(req,res)=>{
    const user=await pending(req);

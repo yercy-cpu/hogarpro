@@ -16,8 +16,9 @@ export default function ThemeToggle() {
     const readPageTheme = () => setDark(document.documentElement.dataset.theme === 'dark');
     sync(); media.addEventListener('change', sync);
     window.addEventListener('storage', sync);
+    window.addEventListener('pageshow', sync);
     window.addEventListener('hogarpro:theme', readPageTheme);
-    return () => { media.removeEventListener('change', sync); window.removeEventListener('storage', sync); window.removeEventListener('hogarpro:theme', readPageTheme); };
+    return () => { media.removeEventListener('change', sync); window.removeEventListener('storage', sync); window.removeEventListener('pageshow', sync); window.removeEventListener('hogarpro:theme', readPageTheme); };
   }, []);
   function toggle() {
     const next = !dark;

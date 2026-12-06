@@ -3,7 +3,8 @@ import { serviceSearchQuery } from '../i18n/messages';
 import { useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { type Category, type Professional, type User, type Review, ApiError } from '../lib/api';
 import { useQuery, useResource } from '../lib/hooks';
-import { Avatar, Badge, Breadcrumbs, Button, Empty, ErrorBox, Icon, PartialStateBanner, ProfessionalCard, RecognitionBadge, ServicePhotoCard, Skeleton } from './UI';
+import { Avatar, Badge, Breadcrumbs, Button, Empty, ErrorBox, Icon, PartialStateBanner, ProfessionalCard, RatingStars, RecognitionBadge, Skeleton } from './UI';
+import RegionalInfo from './RegionalInfo';
 
 export { Home } from './Home';
 
@@ -77,17 +78,23 @@ export function Catalog({children}:{children?:ReactNode}){
  function update<K extends keyof CatalogSearch>(key:K,value:CatalogSearch[K]){
   setDraft(current=>({...current,[key]:value}));
  }
+ function currentQuery(){
+  const input=form.current?.querySelector<HTMLInputElement>('[data-voice-search] input');
+  return String(input?.value??draft.q).trim();
+ }
+ function applySearch(next:CatalogSearch){
+  setDraft(next);
+  setSearch(next);
+  syncUrl(next);
+ }
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   const q=String(new FormData(event.currentTarget).get('q')??draft.q).trim();
-  const next={...draft,q,page:1};
-  setDraft(next);
-  setSearch(next);
+  applySearch({...draft,q,page:1});
   if(filtersPanel.current?.open){
    filtersPanel.current.open=false;
    filtersPanel.current.querySelector('summary')?.focus();
   }
-  syncUrl(next);
  }
  function changePage(nextPage:number){
   if(!search)return;
@@ -115,14 +122,22 @@ export function Catalog({children}:{children?:ReactNode}){
  const selected=categories.find(category=>category.slug===search?.category);
  const appliedCount=[search?.district,search?.available,search?.min_rating,search?.sort&&search.sort!=='name'].filter(Boolean).length;
  const filtered=Boolean(search&&(search.q||search.category||appliedCount));
- const categorySection=categories.length>0&&<section className="catalog-categories" aria-labelledby="catalog-category-heading">
-  <h2 id="catalog-category-heading">{t('catalog.categories')}</h2>
-  <div className="service-photo-grid">{categories.map(category=><ServicePhotoCard key={category.id} category={category} selected={search?.category===category.slug}/>)}</div>
- </section>;
+ const quickBar=<div className="catalog-quick-bar">
+  {categories.length>0&&<div className="catalog-category-chips" role="group" aria-label={t('catalog.categories')}>
+   <button type="button" className={'chip '+(!search?.category?'active':'')} aria-pressed={!search?.category} onClick={()=>applySearch({...draft,q:currentQuery(),category:'',page:1})}>{tx('Todos')}</button>
+   {categories.map(category=><button type="button" key={category.id} className={'chip '+(search?.category===category.slug?'active':'')} aria-pressed={search?.category===category.slug} onClick={()=>applySearch({...draft,q:currentQuery(),category:category.slug,page:1})}>{categoryName(category)}</button>)}
+  </div>}
+  <div className="catalog-quick-filters" role="group" aria-label={tx('Filtros rápidos')}>
+   <button type="button" className={'chip '+(search?.available==='true'?'active':'')} aria-pressed={search?.available==='true'} onClick={()=>applySearch({...draft,q:currentQuery(),available:search?.available==='true'?'':'true',page:1})}>{tx('Solo disponibles')}</button>
+   <button type="button" className={'chip '+(search?.min_rating==='4'?'active':'')} aria-pressed={search?.min_rating==='4'} onClick={()=>applySearch({...draft,q:currentQuery(),min_rating:search?.min_rating==='4'?'':'4',page:1})}>{tx('4+ estrellas')}</button>
+   <button type="button" className={'chip '+(search?.sort==='rating'?'active':'')} aria-pressed={search?.sort==='rating'} onClick={()=>applySearch({...draft,q:currentQuery(),sort:search?.sort==='rating'?'name':'rating',page:1})}>{tx('Mejor calificación')}</button>
+   <button type="button" className={'chip '+(search?.sort==='experience'?'active':'')} aria-pressed={search?.sort==='experience'} onClick={()=>applySearch({...draft,q:currentQuery(),sort:search?.sort==='experience'?'name':'experience',page:1})}>{tx('Mayor experiencia')}</button>
+  </div>
+ </div>;
  return <div className="catalog-page">
   <div className="page-head catalog-heading"><h1>{tx('La ayuda que tu hogar necesita')}</h1><p>{tx('Explora servicios, conoce la experiencia de cada profesional y elige con información clara.')}</p></div>
   <form className="toolbar card catalog-search" ref={form} onSubmit={submit}>
-   <label className="field">{tx('Categoría')}<select ref={categorySelect} name="category" value={draft.category} onChange={e=>update('category',e.target.value)}>
+   <label className="field">{tx('Categoría')}<select ref={categorySelect} name="category" value={draft.category} onChange={e=>applySearch({...draft,q:currentQuery(),category:e.target.value,page:1})}>
     <option value="">{tx('Todos los servicios')}</option>
     {draft.category&&!categories.some(category=>category.slug===draft.category)&&<option value={draft.category}>{draft.category}</option>}
     {categories.map(category=><option value={category.slug} key={category.id}>{categoryName(category)}</option>)}
@@ -134,18 +149,17 @@ export function Catalog({children}:{children?:ReactNode}){
    <details className="catalog-filter-panel" ref={filtersPanel}><summary>{tx('Filtros')}{appliedCount>0&&` (${appliedCount})`}</summary>
     <div className="catalog-filters">
      <label className="field">{tx('Zona de atención')}<input maxLength={100} placeholder={tx('Distrito o ciudad')} value={draft.district} onChange={e=>update('district',e.target.value)}/></label>
-     <label className="field">{tx('Disponibilidad')}<select value={draft.available} onChange={e=>update('available',e.target.value)}><option value="">{tx('Todos')}</option><option value="true">{tx('Recibe nuevas solicitudes')}</option></select></label>
-     <label className="field">{tx('Calificación mínima')}<select value={draft.min_rating} onChange={e=>update('min_rating',e.target.value)}><option value="">{tx('Todas las calificaciones')}</option>{[3,4,4.5].map(n=><option key={n} value={n}>{n}+</option>)}</select></label>
-     <label className="field">{tx('Ordenar por')}<select value={draft.sort} onChange={e=>update('sort',e.target.value)}><option value="name">{tx('Nombre')}</option><option value="rating">{tx('Mejor calificación')}</option><option value="experience">{tx('Mayor experiencia')}</option></select></label>
-     <Button type="button" variant="quiet" onClick={reset}>{tx('Limpiar búsqueda')}</Button><Button type="submit">{tx('Buscar')}</Button>
+     <label className="field">{tx('Disponibilidad')}<select value={draft.available} onChange={e=>applySearch({...draft,q:currentQuery(),available:e.target.value,page:1})}><option value="">{tx('Todos')}</option><option value="true">{tx('Recibe nuevas solicitudes')}</option></select></label>
+     <label className="field">{tx('Calificación mínima')}<select value={draft.min_rating} onChange={e=>applySearch({...draft,q:currentQuery(),min_rating:e.target.value,page:1})}><option value="">{tx('Todas las calificaciones')}</option>{[3,4,4.5].map(n=><option key={n} value={n}>{n}+</option>)}</select></label>
+     <label className="field">{tx('Ordenar por')}<select value={draft.sort} onChange={e=>applySearch({...draft,q:currentQuery(),sort:e.target.value,page:1})}><option value="name">{tx('Nombre')}</option><option value="rating">{tx('Mejor calificación')}</option><option value="experience">{tx('Mayor experiencia')}</option></select></label>
+     <Button type="button" variant="quiet" onClick={reset}>{tx('Limpiar búsqueda')}</Button>
     </div>
    </details>
   </form>
   {cats.error&&<ErrorBox message={tx('No pudimos cargar las categorías. Puedes seguir buscando por nombre o servicio.')} retry={cats.retry}/>}
   <div className="catalog-sections">
-   {!filtered&&categorySection}
+   {quickBar}
    {search?<CatalogResults key={JSON.stringify(search)} search={search} selected={selected} filtered={filtered} reset={reset} onPageChange={changePage}/>:<Skeleton/>}
-   {filtered&&categorySection}
   </div>
  </div>;
 }
@@ -176,7 +190,7 @@ export function ProfessionalProfile({ user }: { user: User | null }) {
    <div className="professional-profile-identity">
     <Avatar name={name} src={professional.has_photo?`/api/professionals/${professional.id}/photo`:undefined}/>
     <div>
-     <div className="pro-title-badges"><h1>{name}</h1><RecognitionBadge level={professional.recognition_level} /></div>
+     <div className="pro-title-badges"><h1>{name}</h1><RecognitionBadge level={professional.recognition_level} showHint /></div>
      <p className="professional-specialties">{categories.map(category => categoryName(category)).join(' · ')}</p>
      <p className="professional-district"><span className="place-icon" aria-hidden="true"/>{district}</p>
     </div>
@@ -188,6 +202,7 @@ export function ProfessionalProfile({ user }: { user: User | null }) {
       : <a className="btn btn-outline" href={catalogUrl}>{tx('Ver otros profesionales')}</a>}
    </div>
   </header>
+  <p className="notice info professional-contact-note">{tx('Por privacidad, el chat directo y el teléfono del profesional se habilitan al enviar o confirmar tu solicitud. La cotización no tiene costo.')}</p>
   <section className="card professional-profile-about">
    <div>
     <h2>{tx('Sobre mi trabajo')}</h2>
@@ -197,16 +212,16 @@ export function ProfessionalProfile({ user }: { user: User | null }) {
    </div>
    <dl className="professional-profile-stats">
     <div><dt>{tx('Experiencia')}</dt><dd>{experience_years} {tx('años')}</dd></div>
-    <div><dt>{tx('Calificación')}</dt><dd>{review_count ? ratingLabel + ' / 5' : tx('Nuevo')}</dd>{review_count > 0 && <dd className="professional-review-count">{tx('{0} reseñas', { 0: review_count })}</dd>}</div>
+    <div><dt>{tx('Calificación')}</dt><dd>{review_count ? <RatingStars rating={Number(rating)} numericText={ratingLabel + ' / 5'}/> : tx('Nuevo')}</dd>{review_count > 0 && <dd className="professional-review-count">{tx('{0} reseñas', { 0: review_count })}</dd>}</div>
    </dl>
   </section>
   <section className="card professional-profile-reviews">
    <h2>{tx('Reseñas de servicios finalizados')}</h2>
    {reviews.loading ? <p role="status">{tx('Consultando reseñas…')}</p>
     : reviews.error ? <ErrorBox message={reviews.error.message} retry={reviews.retry}/>
-    : reviews.data?.reviews?.length ? <div className="reviews-list">{reviews.data.reviews.map(review => <article className="review-item" key={review.id}><strong>{review.client_name} · {review.rating}/5</strong><p className="preserve-lines">{review.comment}</p></article>)}</div>
+    : reviews.data?.reviews?.length ? <div className="reviews-list">{reviews.data.reviews.map(review => <article className="review-item" key={review.id}><div className="review-item-head"><strong>{review.client_name}</strong><RatingStars rating={review.rating} numericText={`${review.rating}/5`}/></div><p className="preserve-lines">{review.comment}</p></article>)}</div>
     : <p>{tx('Aún no tiene reseñas')}</p>}
   </section>
  </div>;
 }
-export function HowItWorks(){const {tx}=useI18n();return <><div className="page-head"><p className="eyebrow">{tx("ASÍ FUNCIONA HOGARPRO")}</p><h1>{tx("Tu servicio, paso a paso")}</h1><p>{tx("Un recorrido sencillo para conectar lo que necesita tu hogar con la persona que puede ayudarte.")}</p></div><div className="grid-3">{[['01',tx("Encuentra tu profesional"),tx("Explora las categorías y conoce la experiencia, los servicios y la zona de atención de cada profesional.")],['02',tx("Cuéntanos qué necesitas"),tx("Describe el problema, añade imágenes si lo deseas y confirma dónde y cuándo necesitas la atención.")],['03',tx("Sigue tu solicitud"),tx("El profesional responde desde su cuenta. Consulta la aceptación, el rechazo o la finalización en Mis solicitudes.")]].map(([n,t,d])=><article className="card how-card" key={n}><div className="number">{n}</div><h2>{t}</h2><p>{d}</p></article>)}</div><div style={{marginTop:36}}><a className="btn btn-primary" href="/servicios">{tx("Explorar servicios")}</a></div></>;}
+export function HowItWorks(){const {tx}=useI18n();return <><div className="page-head"><p className="eyebrow">{tx("ASÍ FUNCIONA HOGARPRO")}</p><h1>{tx("Tu servicio, paso a paso")}</h1><p>{tx("Un recorrido sencillo para conectar lo que necesita tu hogar con la persona que puede ayudarte.")}</p></div><div className="grid-3">{[['01',tx("Encuentra tu profesional"),tx("Explora las categorías y conoce la experiencia, los servicios y la zona de atención de cada profesional.")],['02',tx("Cuéntanos qué necesitas"),tx("Describe el problema, añade imágenes si lo deseas y confirma dónde y cuándo necesitas la atención.")],['03',tx("Sigue tu solicitud"),tx("El profesional responde desde su cuenta. Consulta la aceptación, el rechazo o la finalización en Mis solicitudes.")]].map(([n,t,d])=><article className="card how-card" key={n}><div className="number">{n}</div><h2>{t}</h2><p>{d}</p></article>)}</div><div style={{marginTop:36}}><a className="btn btn-primary" href="/servicios">{tx("Explorar servicios")}</a></div><RegionalInfo/></>;}

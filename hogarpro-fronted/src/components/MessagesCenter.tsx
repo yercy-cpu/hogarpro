@@ -47,11 +47,12 @@ export default function MessagesCenter({ user }: { user: User }) {
   }, [list]);
 
   const home = user.role === 'professional' ? '/panel-profesional' : '/';
+  const professional = user.role === 'professional';
   const active = conversations.find((c) => c.request_id === selectedId) ?? null;
 
   return (
     <div className="messages-page">
-      <Breadcrumbs items={[{ label: t('nav.home'), href: home }, { label: tx('Mensajes') }]} />
+      <Breadcrumbs items={[{ label: t(professional ? 'nav.panel' : 'nav.home'), href: home }, { label: tx('Mensajes') }]} />
       <div className="page-head">
         <p className="eyebrow">{tx('Centro de conversaciones')}</p>
         <h1>{tx('Mensajes')}</h1>
@@ -66,6 +67,7 @@ export default function MessagesCenter({ user }: { user: User }) {
         <ErrorBox message={list.error.message} retry={list.retry} />
       ) : !conversations.length ? (
         <Empty
+          icon={<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>}
           title={tx('Aún no tienes conversaciones activas')}
           href={user.role === 'professional' ? '/mis-solicitudes' : '/servicios'}
           label={tx(user.role === 'professional' ? 'Ver mis solicitudes' : 'Explorar servicios')}
@@ -104,7 +106,7 @@ export default function MessagesCenter({ user }: { user: User }) {
                         </div>
                         <div className="conversation-item-meta">
                           <span>{tx(item.category_name)}</span>
-                          <Badge status={item.status} />
+                          <Badge status={item.status} label={professional && item.status === 'quoted' ? 'Cotización enviada' : undefined} />
                         </div>
                         <p className="conversation-item-preview">
                           {item.last_message || tx('Sin mensajes todavía')}
@@ -143,7 +145,7 @@ export default function MessagesCenter({ user }: { user: User }) {
                       <h2 id="request-chat-title">{active.counterparty_name}</h2>
                     </div>
                     <div className="messages-thread-actions">
-                      <Badge status={active.status} />
+                      <Badge status={active.status} label={professional && active.status === 'quoted' ? 'Cotización enviada' : undefined} />
                       <a className="btn btn-outline" href={`/solicitud?id=${active.request_id}`}>
                         {tx('Ver detalle de solicitud')}
                       </a>

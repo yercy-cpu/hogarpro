@@ -360,13 +360,21 @@ export async function seedDatabase(database = TARGET_DB, { reset = RESET } = {})
 
     let bookingStart = null;
     let bookingEnd = null;
-    if (['contracted', 'en_route', 'arrived', 'in_progress', 'awaiting_confirmation', 'completed'].includes(status)) {
-     const offsetDays = status === 'completed' ? 1 : 2 + (i % 10);
-     const bookDate = new Date(
-      status === 'completed'
-       ? createdAtDate.getTime() + offsetDays * 86400000
-       : nowMs + offsetDays * 86400000
-     );
+    if (status === 'contracted') {
+     const offsetDays = 2 + (i % 10);
+     const bookDate = new Date(nowMs + offsetDays * 86400000);
+     const dayStr = fmtLimaDate(bookDate);
+     const startHour = 8 + (i % 9);
+     bookingStart = `${dayStr} ${String(startHour).padStart(2, '0')}:00:00`;
+     bookingEnd = `${dayStr} ${String(startHour + 1).padStart(2, '0')}:00:00`;
+    } else if (['en_route', 'arrived', 'in_progress', 'awaiting_confirmation'].includes(status)) {
+     const offsetMs = status === 'en_route' ? 20 * 60000 : -35 * 60000;
+     const startObj = new Date(nowMs + offsetMs);
+     const endObj = new Date(startObj.getTime() + 60 * 60000);
+     bookingStart = fmtLimaDateTime(startObj);
+     bookingEnd = fmtLimaDateTime(endObj);
+    } else if (status === 'completed') {
+     const bookDate = new Date(createdAtDate.getTime() + 86400000);
      const dayStr = fmtLimaDate(bookDate);
      const startHour = 8 + (i % 9);
      bookingStart = `${dayStr} ${String(startHour).padStart(2, '0')}:00:00`;

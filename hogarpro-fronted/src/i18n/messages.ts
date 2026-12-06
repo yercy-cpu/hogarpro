@@ -16,8 +16,27 @@ export function tx(source: string, values: Values = {}, language: Language = act
 }
 export function categoryName(category?: {slug?:string;name?:string} | null, language: Language = activeLanguage): string {
   if (!category) return '';
-  const known = category.slug && Object.prototype.hasOwnProperty.call(es.categories,category.slug);
-  return known ? translate(language,`categories.${category.slug}.name`) : tx(category.name || '',{},language);
+  const known = Boolean(category.slug && Object.prototype.hasOwnProperty.call(es.categories, category.slug));
+  const rawName = category.name?.trim() || '';
+  if (language === 'es' && rawName) return rawName;
+  if (known) {
+    const defaultEs = es.categories[category.slug as keyof typeof es.categories].name;
+    if (rawName && rawName !== defaultEs) return tx(rawName, {}, language);
+    return translate(language, `categories.${category.slug}.name`);
+  }
+  return tx(rawName, {}, language);
+}
+export function categoryDescription(category?: {slug?:string;description?:string} | null, language: Language = activeLanguage): string {
+  if (!category) return '';
+  const known = Boolean(category.slug && Object.prototype.hasOwnProperty.call(es.categories, category.slug));
+  const rawDesc = category.description?.trim() || '';
+  if (language === 'es' && rawDesc) return rawDesc;
+  if (known) {
+    const defaultEs = es.categories[category.slug as keyof typeof es.categories].description;
+    if (rawDesc && rawDesc !== defaultEs) return tx(rawDesc, {}, language);
+    return translate(language, `categories.${category.slug}.description`);
+  }
+  return tx(rawDesc, {}, language);
 }
 export function validationText(message: string, language: Language = activeLanguage) {
   const local = (source: string) => tx(source,{},language);

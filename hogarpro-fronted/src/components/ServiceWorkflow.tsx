@@ -2,7 +2,7 @@ import ServiceTracking from './ServiceTracking';
 import { useConfirmation } from './ConfirmationDialog';
 import { useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n/I18n';
-import { formatAppointment, formatMoney } from '../i18n/format';
+import { formatAppointment, formatDate, formatMoney, formatTime } from '../i18n/format';
 import { api, ApiError, type ServiceRequest, type User, type RequestStatus } from '../lib/api';
 import { emitFeedback } from '../lib/multimodal';
 import { Button, ErrorBox, FieldError } from './UI';
@@ -22,9 +22,10 @@ function formatPeruPhone(raw: string): { display: string; href: string } {
 
 export const money=(amount:number)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(amount);
 export function BookingTime({start,end}:{start:string;end?:string}){
- const {language}=useI18n();const locale=language==='en'?'en-GB':'es-PE';
- const format=(s:string)=>new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'America/Lima'}).format(new Date(s.replace(' ','T')+'-05:00'));
- return <span>{format(start)}{end?' — '+end.slice(11,16):''}</span>;
+ const {language}=useI18n();
+ const startDate=new Date(start.replace(' ','T')+'-05:00');
+ const endDate=end?new Date(end.replace(' ','T')+'-05:00'):null;
+ return <span>{formatDate(startDate)} · {formatTime(startDate,language)}{endDate?' — '+formatTime(endDate,language):''}</span>;
 }
 export default function ServiceWorkflow({request:r,user,reload}:{request:ServiceRequest;user:User;reload:()=>void}){
  const {ask,confirmation}=useConfirmation();
@@ -74,15 +75,22 @@ export default function ServiceWorkflow({request:r,user,reload}:{request:Service
  const update=(key:keyof typeof v,value:string)=>{setFields(x=>({...x,[key]:''}));setV(x=>({...x,[key]:value,...(['date','duration'].includes(key)?{time:''}:{})}));};
  const change=(status:RequestStatus,note='')=>run(`/requests/${r.id}/status`,{status,note},'PATCH');
  const next:Partial<Record<RequestStatus,[RequestStatus,string]>>={accepted:['en_route','Iniciar desplazamiento'],contracted:['en_route','Iniciar desplazamiento'],en_route:['arrived','Confirmar llegada'],arrived:['in_progress','Iniciar trabajo'],in_progress:['awaiting_confirmation','Solicitar confirmación de finalización']};
+ const nextAction=next[r.status];
+ const bookingStartMs=r.booking_start?new Date(r.booking_start.replace(' ','T')+'-05:00').getTime():NaN;
+ const leadWindowMs=nextAction?.[0]==='en_route'?2*60*60*1000:60*60*1000;
+ const tooEarly=Boolean(nextAction&&Number.isFinite(bookingStartMs)&&Date.now()<bookingStartMs-leadWindowMs);
  function sendQuote(e:FormEvent){e.preventDefault();run(`/requests/${r.id}/quotes`,{...v,amount:Number(v.amount),duration:Number(v.duration)});}
  return <section className="workflow form-stack" aria-label={tx('Contratación y seguimiento')}>
   {error&&<ErrorBox message={error}/>}
   {r.booking_start&&<div className="booking-summary"><h3>{tx('Horario confirmado')}</h3><BookingTime start={r.booking_start} end={r.booking_end||undefined}/><small>{tx('Hora de Perú')}</small></div>}
-  {pro&&next[r.status]&&<Button aria-disabled={busy} onClick={async()=>{
-   if(busy)return;
-   const [status,label]=next[r.status]!;
-   if(await ask('¿Quieres continuar con esta acción?',label))change(status);
-  }}>{tx(next[r.status]![1])}</Button>}
+  {pro&&nextAction&&<>
+   <Button disabled={tooEarly} aria-disabled={busy||tooEarly} onClick={async()=>{
+    if(busy||tooEarly)return;
+    const [status,label]=nextAction;
+    if(await ask('¿Quieres continuar con esta acción?',label))change(status);
+   }}>{tx(nextAction[1])}</Button>
+   {tooEarly&&<small className="section-description">{tx(nextAction[0]==='en_route'?'Disponible desde 2 horas antes del horario confirmado.':'Disponible cerca del horario confirmado.')}</small>}
+  </>}
   {r.status==='awaiting_confirmation'&&user.role==='client'&&
    <Button aria-disabled={busy} onClick={async()=>{
     if(!busy&&await ask('¿Confirmas que el servicio fue completado?','Confirmar servicio finalizado'))change('completed');
@@ -115,7 +123,7 @@ export default function ServiceWorkflow({request:r,user,reload}:{request:Service
    </details>
   </section>}
   {canQuote&&<details className="quote-editor" open={r.status==='pending'}><summary>{tx(quote?'Preparar nueva cotización':'Preparar cotización')}</summary><form className="form-stack quote-form" aria-busy={busy} onSubmit={sendQuote}><fieldset className="form-group" disabled={busy}><legend>{tx("Precio y alcance")}</legend>
-   <label className="field">{tx('Precio total en soles')}<input required type="number" min="1" max="100000" step="0.01" value={v.amount} onChange={e=>update('amount',e.target.value)}/><FieldError message={fields.amount}/></label>
+   <label className="field">{tx('Precio total en soles')}<input required type="number" min="1" max="100000" step="0.01" placeholder={tx('Ej. 120.00')} value={v.amount} onChange={e=>update('amount',e.target.value)}/><FieldError message={fields.amount}/></label>
    <label className="field">{tx('Trabajo incluido')}<textarea required minLength={10} maxLength={1500} value={v.scope} onChange={e=>update('scope',e.target.value)}/><FieldError message={fields.scope}/></label>
    <label className="field">{tx('Condiciones y materiales')}<textarea required minLength={5} maxLength={1000} placeholder={tx('Indica si incluye materiales y qué queda fuera del precio.')} value={v.conditions} onChange={e=>update('conditions',e.target.value)}/><FieldError message={fields.conditions}/></label>
    </fieldset><fieldset className="form-group" disabled={busy}><legend>{tx("Horario ofrecido")}</legend>
@@ -134,7 +142,8 @@ export default function ServiceWorkflow({request:r,user,reload}:{request:Service
     <p>{v.date&&v.time&&slots.data?.slots.includes(v.time)?formatAppointment(v.date,v.time,language)+' · '+v.duration+' '+tx('minutos'):tx('Selecciona una fecha y hora disponibles')}</p>
     <p className="section-description">{tx('La cotización no reserva el horario hasta que el cliente la acepte.')}</p>
    </div>
-   <Button disabled={busy||!v.date||slots.loading||!slots.data?.slots.includes(v.time)} type="submit">{tx('Enviar cotización')}</Button>
+   {v.date&&!slots.loading&&!slots.error&&!slots.data?.slots.length?<div id="quote-submit-help" className="notice warning" role="status"><span>{tx('No puedes enviar la cotización porque no tienes horarios libres en esta fecha. Elige otra fecha o abre disponibilidad en tu agenda.')}</span><a className="text-link" href="/agenda#horarios">{tx('Abrir mi agenda')}</a></div>:(!v.date||!slots.data?.slots.includes(v.time))&&!slots.loading&&<small id="quote-submit-help" className="section-description">{tx('Para habilitar el envío, selecciona primero una fecha y una hora disponible.')}</small>}
+   <Button disabled={busy||!v.date||slots.loading||!slots.data?.slots.includes(v.time)} aria-describedby={(!v.date||!slots.data?.slots.includes(v.time))&&!slots.loading?'quote-submit-help':undefined} type="submit">{tx('Enviar cotización')}</Button>
   </form></details>}
   <ServiceTracking key={pro?r.status:r.id} id={r.id} status={r.status} professional={pro}/>
   {((!pro&&['pending','quoted','accepted','contracted'].includes(r.status))||(pro&&['pending','quoted','accepted','contracted'].includes(r.status)))&&<>

@@ -76,7 +76,9 @@ export function registerCredentials(app,pool,{auth,ApiError}){
    FROM professional_credentials d JOIN users u ON u.id=d.professional_id
    LEFT JOIN users reviewer ON reviewer.id=d.reviewer_id
    ${where} ORDER BY d.id DESC LIMIT 26 OFFSET ?`,[...args,(page-1)*25]);
-  res.json({documents:rows.slice(0,25),hasNext:rows.length>25});
+  const [[totalRow]]=await pool.execute(`SELECT COUNT(*) total FROM professional_credentials d ${where}`,args);
+  const [[pendingRow]]=await pool.query("SELECT COUNT(*) pending_total FROM professional_credentials WHERE status='pending'");
+  res.json({documents:rows.slice(0,25),hasNext:rows.length>25,total:Number(totalRow.total),pendingCount:Number(pendingRow.pending_total)});
  });
 
  app.get('/api/credentials/:id/file',auth(),async(req,res)=>{

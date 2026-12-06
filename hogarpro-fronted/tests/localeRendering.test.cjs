@@ -40,12 +40,22 @@ test('server rendering covers login, registration, catalog, profiles, wizard, re
     icons.add(/<path d="([^"]+)"/.exec(html)[1]);
   }
   assert.equal(icons.size,5,'Each request status has a distinct icon as well as text');
+  const inProgressBadge=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'es'},React.createElement(Badge,{status:'in_progress'})));
+  assert.ok(inProgressBadge.includes('data-status-icon="in_progress"'));
+  assert.ok(inProgressBadge.includes('tone-info'));
+  assert.ok(inProgressBadge.includes('M10 8.5 16 12l-6 3.5V8.5Z'));
   const control=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'es'},React.createElement(AccessibilityToggle)));
   assert.ok(control.includes('aria-pressed="false"'));assert.ok(control.includes('aria-label="Alto contraste"'));assert.ok(control.includes('type="button"'));
   messages.setLanguage('qu');
   const scenarios=[['login',auth.Auth,{},'Yaykuy'],['register',auth.Auth,{register:true},'Cuentaykita kichay'],['catalog',catalog.Catalog,{},'Wasiykipa munasqan yanapay'],['professional profile',catalog.ProfessionalProfile,{user:client},'Yanapayta mañakuy'],['my profile',profile.Profile,{user:client},'Hukmanyachiykunata waqaychay'],['wizard',requests.RequestWizard,{user:client},'MUSUQ MAÑAKUY'],['requests',requests.RequestList,{user:client},'Mañakuyniykuna'],['request details',requests.RequestDetail,{user:client},'Yanapaypa willakuyninkuna'],['professional dashboard',requests.ProfessionalPanel,{user:{...client,role:'professional',available:true},onAvailability(){}},'Kutichinapaq mañakuykuna'],['how it works',catalog.HowItWorks,{},'KAYHINAM HOGARPRO LLAMKAN']];
   for(const[name,Component,props,expected]of scenarios){const html=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'qu'},React.createElement(Component,props)));assert.ok(html.includes(expected),`${name}: expected ${expected}`);if(name==='request details')assert.ok(html.includes(request.description),'User text must remain unchanged');}
-  const {default:Workflow}=await server.ssrLoadModule('/src/components/ServiceWorkflow.tsx');
+  const workflowModule=await server.ssrLoadModule('/src/components/ServiceWorkflow.tsx');
+  const Workflow=workflowModule.default;
+  const {BookingTime}=workflowModule;
+  const bookingEs=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'es'},React.createElement(BookingTime,{start:'2099-11-03 12:00:00',end:'2099-11-03 13:00:00'})));
+  const bookingEn=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'en'},React.createElement(BookingTime,{start:'2099-11-03 12:00:00',end:'2099-11-03 13:00:00'})));
+  assert.match(bookingEs,/12:00\s*—\s*13:00/);
+  assert.match(bookingEn,/12:00\s*PM\s*—\s*01:00\s*PM/i);
   const quote={id:7,amount:125.5,scope:'Reparación acordada.',conditions:'Incluye materiales.',starts_at:'2099-11-03 09:00:00',ends_at:'2099-11-03 10:00:00',status:'pending'};
   const renderWorkflow=(r,u,language='es')=>renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:language},React.createElement(Workflow,{request:{...request,...r},user:u,reload(){}})));
   const quoteClient=renderWorkflow({status:'quoted',quotes:[quote]},client);
@@ -87,7 +97,11 @@ test('server rendering covers login, registration, catalog, profiles, wizard, re
   const home=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'es'},React.createElement(catalog.Home,{user:client})));
   assert.ok(home.includes('action="/servicios"'));assert.ok(home.includes('name="q"'));
   assert.ok(home.includes('/servicios?categoria=gasfiteria'));
-  assert.ok(home.includes('Tu atención en curso'));assert.ok(home.includes('/solicitud?id=1'));
+  const {ServiceCard}=await server.ssrLoadModule('/src/components/UI.tsx');
+  const customCatHtml=renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:'es'},React.createElement(ServiceCard,{category:{id:1,slug:'gasfiteria',name:'Gasfitería editada',description:'Descripción actualizada desde administración.'}})));
+  assert.ok(customCatHtml.includes('Gasfitería editada'));
+  assert.ok(customCatHtml.includes('Descripción actualizada desde administración.'));
+  assert.ok(home.includes('Tu solicitud pendiente'));assert.ok(home.includes('/solicitud?id=1'));
   const bookedRequest={...request,status:'contracted',preferred_when:'soon',booking_start:'2099-11-03 09:00:00',booking_end:'2099-11-03 10:00:00'};
   const dateApi=await server.ssrLoadModule('/src/lib/api.ts');
   assert.match(dateApi.appointment(bookedRequest,'es'),/03\/11\/2099.*09:00/);

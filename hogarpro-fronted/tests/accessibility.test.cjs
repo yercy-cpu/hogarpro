@@ -39,3 +39,35 @@ test('high-contrast text and control colors exceed 7:1 against their surfaces',(
  const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+.05)/(values[1]+.05);};
  for(const name of ['ink','muted','accent','danger','border'])assert.ok(ratio(color(name),color('surface'))>=7,name);
 });
+test('light and dark theme controls meet WCAG AA 4.5:1 contrast including selected specialties',()=>{
+ const css=readFileSync('src/styles/tokens.css','utf8');
+ const block=selector=>{
+  const escaped=selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(css)[1];
+ };
+ const token=(src,name)=>new RegExp(`--${name}:\\s*(#[0-9a-f]+)`,'i').exec(src)[1];
+ const lum=hex=>{const chars=hex.slice(1);const full=chars.length===3?chars.split('').map(c=>c+c).join(''):chars;const ch=[0,2,4].map(o=>parseInt(full.slice(o,o+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return ch[0]*.2126+ch[1]*.7152+ch[2]*.0722;};
+ const cr=(a,b)=>{const [hi,lo]=[lum(a),lum(b)].sort((x,y)=>y-x);return (hi+.05)/(lo+.05);};
+ const light=block(':root');
+ const dark=block('html[data-theme=dark]');
+ assert.ok(cr(token(light,'accent'),'#ffffff')>=4.5,'light accent vs white');
+ assert.ok(cr(token(light,'accent'),token(light,'bg'))>=4.5,'light accent vs bg');
+ assert.ok(cr(token(light,'muted'),token(light,'bg'))>=4.5,'light muted vs bg');
+ assert.ok(cr(token(light,'muted'),token(light,'surface'))>=4.5,'light muted vs surface');
+ assert.ok(cr(token(light,'color-muted-alt'),token(light,'bg'))>=4.5,'light muted-alt vs bg');
+ assert.ok(cr(token(dark,'ink'),token(dark,'color-role-selected'))>=4.5,'dark selected specialty contrast');
+});
+test('DocumentLayout inline theme bootstrap persists localStorage theme consistently across pages',()=>{
+ const astro=readFileSync('src/layouts/DocumentLayout.astro','utf8');
+ const inlineScript=/<script is:inline>\s*([\s\S]*?)<\/script>/.exec(astro)[1];
+ const runBoot=saved=>{
+  const document={documentElement:{dataset:{}}};
+  const ctx=vm.createContext({document,localStorage:{getItem:k=>k==='hogarpro-theme'?saved:null},window:{matchMedia:()=>({matches:false})}});
+  vm.runInContext(inlineScript,ctx);
+  return document.documentElement.dataset.theme;
+ };
+ assert.equal(runBoot('dark'),'dark');
+ assert.equal(runBoot('light'),'light');
+ const toggleSource=readFileSync('src/components/ThemeToggle.tsx','utf8');
+ assert.ok(toggleSource.includes("addEventListener('pageshow', sync)"));
+});

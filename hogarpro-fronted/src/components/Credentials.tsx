@@ -2,7 +2,7 @@ import {useRef,useState,type FormEvent} from 'react';
 import {api,dateTime} from '../lib/api';
 import {useQuery,useResource} from '../lib/hooks';
 import {useI18n} from '../i18n/I18n';
-import {Button,Empty,ErrorBox,Skeleton} from './UI';
+import {Button,Empty,ErrorBox,FieldError,Skeleton,StatusBadge} from './UI';
 
 const kinds={identity:'Identidad',experience:'Experiencia',certificate:'Certificado profesional'} as const;
 const states={pending:'Pendiente de revisión',approved:'Aprobado',rejected:'Rechazado',correction:'Requiere corrección'} as const;
@@ -15,8 +15,7 @@ type Credential={
 };
 
 function CredentialStatus({status}:{status:Status}){
- const {tx}=useI18n();
- return <span className={`badge ${{pending:'pending',approved:'accepted',rejected:'rejected',correction:'pending'}[status]}`}>{tx(states[status])}</span>;
+ return <StatusBadge tone={status==='approved'?'success':status==='rejected'?'danger':'warning'} icon={status==='approved'?'accepted':status==='rejected'?'rejected':'pending'} label={states[status]}/>;
 }
 
 function Download({id}:{id:number}){
@@ -95,14 +94,13 @@ export default function AdminCredentials(){
  const requested=Number(params.get('page'));
  const page=Number.isInteger(requested)&&requested>=1&&requested<=10000?requested:1;
  return <section className="admin-credentials">
-  <h2>{tx('Validación de profesionales')}</h2>
-  <p>{tx('Revisa primero los documentos pendientes y registra tu decisión.')}</p>
+  <p className="section-description">{tx('Revisa primero los documentos pendientes y registra tu decisión.')}</p>
   <form className="card admin-search" action="/admin/credentials">
    <label className="field">{tx('Estado')}<select name="filter" defaultValue={filter}>
     <option value="all">{tx('Todos')}</option>
     {Object.entries(states).map(([value,label])=><option value={value} key={value}>{tx(label)}</option>)}
    </select></label>
-   <Button type="submit" variant="outline">{tx('Aplicar')}</Button>
+   <Button type="submit">{tx('Filtrar')}</Button>
   </form>
   <CredentialQueue key={filter+page} filter={filter} page={page}/>
  </section>;
@@ -111,9 +109,11 @@ export default function AdminCredentials(){
 function CredentialQueue({filter,page}:{filter:string;page:number}){
  const {tx}=useI18n();
  const href=(number:number)=>'/admin/credentials?'+new URLSearchParams({filter,page:String(number)});
- const queue=useResource<{documents:Credential[];hasNext:boolean}>(href(page));
+ const queue=useResource<{documents:Credential[];hasNext:boolean;total?:number;pendingCount?:number}>(href(page));
  const [reviewed,setReviewed]=useState(false);
+ const totalPages=Math.max(1,Math.ceil((queue.data?.total??0)/25));
  return <>
+  {queue.data&&<p className="card admin-credentials-summary" role="status"><strong>{tx('Documentos pendientes')} · {queue.data.pendingCount??0}</strong></p>}
   {reviewed&&<p className="notice success" role="status">{tx('Decisión registrada.')}</p>}
   {queue.loading?<Skeleton variant="cards" count={3}/>:queue.error?<ErrorBox message={queue.error.message} retry={queue.retry}/>:queue.data&&<>
    {queue.data.documents.length?<ul className="credential-list admin-credential-list">
@@ -123,7 +123,7 @@ function CredentialQueue({filter,page}:{filter:string;page:number}){
    </ul>:<Empty title={tx('No hay documentos con este filtro.')}>{tx('Los nuevos documentos aparecerán en Pendiente de revisión.')}</Empty>}
    {(page>1||queue.data.hasNext)&&<div className="admin-pagination">
     {page>1&&<a className="btn btn-outline" href={href(page-1)}>{tx('Anterior')}</a>}
-    <span>{tx('Página {0}',{0:page})}</span>
+    <span>{tx('Página {0} de {1}',{0:page,1:totalPages})}</span>
     {queue.data.hasNext&&page<10000&&<a className="btn btn-outline" href={href(page+1)}>{tx('Siguiente')}</a>}
    </div>}
   </>}
@@ -136,11 +136,23 @@ function CredentialReview({document,onReview}:{document:Credential;onReview:()=>
  const [note,setNote]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
- const valid=decision!==''&&(decision==='approved'||note.trim().length>=5);
+ const [fields,setFields]=useState<{decision?:string;note?:string}>({});
+ const decisionRef=useRef<HTMLSelectElement>(null);
+ const noteRef=useRef<HTMLTextAreaElement>(null);
+ const requiresNote=decision==='correction'||decision==='rejected';
  async function review(event:FormEvent){
   event.preventDefault();
-  if(busy||!valid)return;
-  setBusy(true);setError('');
+  if(busy)return;
+  const nextFields:{decision?:string;note?:string}={};
+  if(!decision)nextFields.decision=tx('Selecciona una decisión antes de guardar.');
+  if(requiresNote&&note.trim().length<5)nextFields.note=tx('Ingresa una observación de al menos 5 caracteres explicando el motivo al profesional.');
+  if(nextFields.decision||nextFields.note){
+   setFields(nextFields);
+   if(nextFields.decision)decisionRef.current?.focus();
+   else noteRef.current?.focus();
+   return;
+  }
+  setBusy(true);setError('');setFields({});
   try{await api('/admin/credentials/'+document.id,{method:'PATCH',body:{status:decision,note}});onReview();}
   catch(problem){setError((problem as Error).message);}
   finally{setBusy(false);}
@@ -151,18 +163,31 @@ function CredentialReview({document,onReview}:{document:Credential;onReview:()=>
   <Download id={document.id}/>
   {document.status==='pending'?<details>
    <summary>{tx('Registrar revisión')}</summary>
-   <form className="form-stack credential-form" onSubmit={review}>
-    <label className="field">{tx('Decisión')}<select value={decision} required onChange={event=>setDecision(event.target.value as Decision|'')}>
-     <option value="" disabled>{tx('Selecciona una decisión')}</option>
-     <option value="approved">{tx('Aprobar documento')}</option>
-     <option value="correction">{tx('Solicitar corrección')}</option>
-     <option value="rejected">{tx('Rechazar documento')}</option>
-    </select></label>
-    <label className="field">{tx('Observación para el profesional')}
-     <textarea value={note} onChange={event=>setNote(event.target.value)} maxLength={1000} minLength={decision==='approved'?0:5} required={decision==='correction'||decision==='rejected'}/>
+   <form className="form-stack credential-form" noValidate onSubmit={review}>
+    <label className="field">{tx('Decisión')} *
+     <select ref={decisionRef} id={`cred-decision-${document.id}`} value={decision}
+      aria-invalid={Boolean(fields.decision)} aria-describedby={fields.decision?`cred-decision-err-${document.id}`:undefined}
+      onChange={event=>{setDecision(event.target.value as Decision|'');setFields(f=>({...f,decision:undefined,note:undefined}));}}>
+      <option value="" disabled>{tx('Selecciona una decisión')}</option>
+      <option value="approved">{tx('Aprobar documento')}</option>
+      <option value="correction">{tx('Solicitar corrección')}</option>
+      <option value="rejected">{tx('Rechazar documento')}</option>
+     </select>
+     <FieldError id={`cred-decision-err-${document.id}`} message={fields.decision}/>
+    </label>
+    <label className="field">{tx('Observación para el profesional')}{requiresNote?' *':''}
+     <textarea ref={noteRef} id={`cred-note-${document.id}`} value={note}
+      aria-invalid={Boolean(fields.note)}
+      aria-describedby={fields.note?`cred-note-help-${document.id} cred-note-err-${document.id}`:`cred-note-help-${document.id}`}
+      onChange={event=>{setNote(event.target.value);setFields(f=>({...f,note:undefined}));}}
+      maxLength={1000}/>
+     <small id={`cred-note-help-${document.id}`}>
+      {tx(requiresNote?'Obligatorio al rechazar o solicitar corrección (mínimo 5 caracteres) para explicar qué debe corregir.':'Opcional al aprobar; obligatorio (mínimo 5 caracteres) si rechazas o solicitas corrección.')}
+     </small>
+     <FieldError id={`cred-note-err-${document.id}`} message={fields.note}/>
     </label>
     {error&&<ErrorBox message={error}/>}
-    <Button type="submit" disabled={busy||!valid}>{tx('Guardar decisión')}</Button>
+    <Button type="submit" disabled={busy}>{tx('Guardar decisión')}</Button>
    </form>
   </details>:<>
    {document.note&&<p className="preserve-lines">{document.note}</p>}

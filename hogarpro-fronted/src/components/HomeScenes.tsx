@@ -107,7 +107,7 @@ export function HomeScenes({ scenes, children, variant = 'public', enabled = tru
         </button>)}
       </div>
     </div> : nextScene && <div className="scene-controls compact-scene-controls" role="group" aria-label={t('home.scene.select')}>
-      <button type="button" className="scene-next" onClick={() => select(nextScene)} aria-label={t('home.scene.next')} title={t('home.scene.next')}><span aria-hidden="true">→</span></button>
+      <button type="button" className="scene-next" onClick={() => select(nextScene)} aria-label={t('home.scene.next')} title={t('home.scene.next')}><span>{t('home.scene.next')}</span><span aria-hidden="true">→</span></button>
     </div>)}
   </section>;
 }

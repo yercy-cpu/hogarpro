@@ -70,24 +70,42 @@ export function registerIncidents(app,pool,{auth,owned,ApiError}) {
  });
 
  app.get('/api/admin/incidents',admin,async(req,res)=>{
-  const {filter,page}=z.object({
+  const {filter,page,q}=z.object({
    filter:z.enum(['all','open','reviewing','resolved']).default('all'),
    page:z.coerce.number().int().min(1).max(10000).default(1),
+   q:z.string().trim().max(100).default(''),
   }).parse(req.query);
-  const where=filter==='all'?'':'WHERE i.status=?';
-  const args=filter==='all'?[]:[filter];
+  const clauses=[];
+  const args=[];
+  if(filter!=='all'){clauses.push('i.status=?');args.push(filter);}
+  if(q){
+   if(/^IN-0*\d+$/i.test(q)){
+    clauses.push('i.id=?');
+    args.push(Number(q.slice(3)));
+   }else if(/^HP-0*\d+$/i.test(q)){
+    clauses.push('i.request_id=?');
+    args.push(Number(q.slice(3)));
+   }else{
+    const term='%'+q.replace(/[!%_]/g,'!$&')+'%';
+    clauses.push("(CAST(i.id AS CHAR) LIKE ? ESCAPE '!' OR CAST(i.request_id AS CHAR) LIKE ? ESCAPE '!' OR u.name LIKE ? ESCAPE '!' OR cli.name LIKE ? ESCAPE '!' OR pro.name LIKE ? ESCAPE '!')");
+    args.push(term,term,term,term,term);
+   }
+  }
+  const where=clauses.length?'WHERE '+clauses.join(' AND '):'';
+  const from='FROM service_incidents i JOIN users u ON u.id=i.reporter_id JOIN requests r ON r.id=i.request_id JOIN users cli ON cli.id=r.client_id JOIN users pro ON pro.id=r.professional_id';
   const [rows]=await pool.execute(`
-   SELECT i.id,i.request_id,i.kind,i.status,i.created_at,i.updated_at,u.role reporter_role
-   FROM service_incidents i JOIN users u ON u.id=i.reporter_id ${where}
+   SELECT i.id,i.request_id,i.kind,i.status,i.created_at,i.updated_at,u.role reporter_role,u.name reporter_name,cli.name client_name,pro.name professional_name
+   ${from} ${where}
    ORDER BY i.id DESC LIMIT 26 OFFSET ?`,[...args,(page-1)*25]);
-  res.json({incidents:rows.slice(0,25),hasNext:rows.length>25});
+  const [[totalRow]]=await pool.execute(`SELECT COUNT(*) total ${from} ${where}`,args);
+  res.json({incidents:rows.slice(0,25),hasNext:rows.length>25,total:Number(totalRow.total)});
  });
 
  app.get('/api/admin/incidents/:incidentId',admin,async(req,res)=>{
   const id=incidentId.parse(req.params.incidentId);
   const [[incident]]=await pool.execute(`
-   SELECT ${incidentFields},u.role reporter_role FROM service_incidents i
-   JOIN users u ON u.id=i.reporter_id WHERE i.id=?`,[id]);
+   SELECT ${incidentFields},u.role reporter_role,u.name reporter_name,cli.name client_name,pro.name professional_name FROM service_incidents i
+   JOIN users u ON u.id=i.reporter_id JOIN requests r ON r.id=i.request_id JOIN users cli ON cli.id=r.client_id JOIN users pro ON pro.id=r.professional_id WHERE i.id=?`,[id]);
   if(!incident)throw new ApiError(404,'No encontramos este reporte.');
   const [events]=await pool.execute(`
    SELECT e.id,e.status,e.note,e.created_at,u.role actor_role,
