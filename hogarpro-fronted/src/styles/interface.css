@@ -131,8 +131,8 @@ html[data-contrast=high] :is(.agenda-featured,.quote-summary,.quote-awaiting,.bo
 }
 @media(max-width:520px){
  .catalog-page .toolbar.catalog-search {padding:10px 12px}
- .catalog-page .catalog-search .catalog-search-main {grid-template-columns:minmax(0,1fr) auto}
- .catalog-page .catalog-search .catalog-search-main>.btn {width:auto;padding-inline:10px}
+ .catalog-page .catalog-search .catalog-search-main {grid-template-columns:minmax(0,1fr);gap:10px}
+ .catalog-page .catalog-search .catalog-search-main>.btn {margin-top:0;width:100%;padding-inline:14px}
  .catalog-sections {margin-top:16px;gap:18px}
 }
 @media(max-width:520px){
